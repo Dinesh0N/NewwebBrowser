@@ -27,5 +27,5 @@ Oxide is a fast, security-hardened Material 3 (Material You) Android web browser
 ./gradlew :app:assembleDebug
 ```
 
-The generated APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
-When pushed to GitHub, the included GitHub Actions workflow automatically runs all tests and publishes `oxide-browser-v1.0.apk` directly to your repository's **Releases** page (and as a workflow artifact). You can also generate an APK/AAB directly from the AI Studio settings menu.
+The prebuilt final APK is included directly at [`releases/oxide-browser-v1.0.apk`](releases/oxide-browser-v1.0.apk) (also produced by running `./gradlew :app:exportFinalApk`).
+When pushed to GitHub, the included GitHub Actions workflow automatically runs all tests and publishes `oxide-browser-v1.0.apk` to your repository's **Releases** page as well.
