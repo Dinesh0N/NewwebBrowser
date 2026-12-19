@@ -1,0 +1,851 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ChromeReaderMode
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.browser.BrowserTabState
+import com.example.data.BrowserSettingsState
+import com.example.data.SearchEngine
+import com.example.data.ThemeMode
+import com.example.data.UrlUtils
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MoreMenuBottomSheet(
+    activeTab: BrowserTabState,
+    settings: BrowserSettingsState,
+    isBookmarked: Boolean,
+    onDismiss: () -> Unit,
+    onNewTab: () -> Unit,
+    onNewPrivateTab: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onShare: () -> Unit,
+    onCopyUrl: () -> Unit,
+    onOpenExternal: () -> Unit,
+    onOpenBookmarks: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onOpenReaderMode: () -> Unit,
+    onFindInPage: () -> Unit,
+    onToggleDesktopSite: () -> Unit,
+    onToggleTurboLite: () -> Unit,
+    onToggleForceDarkWeb: () -> Unit,
+    onOpenSecurityCenter: () -> Unit,
+    onOpenWorkbench: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    QuickMenuTile(
+                        icon = Icons.Rounded.Add,
+                        label = "Tab",
+                        onClick = onNewTab,
+                        modifier = Modifier.weight(1f).testTag("menu_new_tab"),
+                    )
+                    QuickMenuTile(
+                        icon = Icons.Rounded.VisibilityOff,
+                        label = "Private",
+                        onClick = onNewPrivateTab,
+                        modifier = Modifier.weight(1f).testTag("menu_new_private_tab"),
+                    )
+                    QuickMenuTile(
+                        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                        label = if (isBookmarked) "Saved" else "Save",
+                        enabled = !activeTab.isHomePage,
+                        onClick = onToggleBookmark,
+                        modifier = Modifier.weight(1f).testTag("menu_bookmark"),
+                    )
+                    QuickMenuTile(
+                        icon = Icons.Outlined.Share,
+                        label = "Share",
+                        enabled = !activeTab.isHomePage,
+                        onClick = onShare,
+                        modifier = Modifier.weight(1f).testTag("menu_share"),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+
+            item {
+                MenuRow(
+                    icon = Icons.Rounded.Bookmark,
+                    label = stringResource(R.string.action_bookmarks),
+                    onClick = onOpenBookmarks,
+                    modifier = Modifier.testTag("menu_open_bookmarks"),
+                )
+                MenuRow(
+                    icon = Icons.Outlined.History,
+                    label = stringResource(R.string.action_history),
+                    onClick = onOpenHistory,
+                    modifier = Modifier.testTag("menu_open_history"),
+                )
+                MenuRow(
+                    icon = Icons.Outlined.Download,
+                    label = "Downloads",
+                    onClick = onOpenDownloads,
+                    modifier = Modifier.testTag("menu_open_downloads"),
+                )
+                MenuRow(
+                    icon = Icons.AutoMirrored.Rounded.ChromeReaderMode,
+                    label = "Reader mode",
+                    enabled = !activeTab.isHomePage,
+                    onClick = onOpenReaderMode,
+                    modifier = Modifier.testTag("menu_reader_mode"),
+                )
+                MenuRow(
+                    icon = Icons.Outlined.FindInPage,
+                    label = stringResource(R.string.action_find_in_page),
+                    enabled = !activeTab.isHomePage,
+                    onClick = onFindInPage,
+                    modifier = Modifier.testTag("menu_find_in_page"),
+                )
+                MenuRow(
+                    icon = Icons.Outlined.ContentCopy,
+                    label = stringResource(R.string.action_copy_url),
+                    enabled = !activeTab.isHomePage,
+                    onClick = onCopyUrl,
+                )
+                MenuRow(
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    label = stringResource(R.string.action_open_external),
+                    enabled = !activeTab.isHomePage,
+                    onClick = onOpenExternal,
+                )
+            }
+
+            item {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                MenuSwitchRow(
+                    icon = Icons.Outlined.DesktopWindows,
+                    label = stringResource(R.string.action_desktop_site),
+                    checked = activeTab.isDesktopMode,
+                    onToggle = onToggleDesktopSite,
+                    modifier = Modifier.testTag("menu_desktop_switch"),
+                )
+                MenuSwitchRow(
+                    icon = Icons.Rounded.Bolt,
+                    label = "Turbo Lite (Data Saver)",
+                    checked = settings.turboLiteMode,
+                    onToggle = onToggleTurboLite,
+                    modifier = Modifier.testTag("menu_turbo_switch"),
+                )
+                MenuSwitchRow(
+                    icon = Icons.Rounded.DarkMode,
+                    label = "Force dark web pages",
+                    checked = settings.forceDarkWeb,
+                    onToggle = onToggleForceDarkWeb,
+                    modifier = Modifier.testTag("menu_dark_web_switch"),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+
+            item {
+                MenuRow(
+                    icon = Icons.Rounded.VerifiedUser,
+                    label = stringResource(R.string.action_security_center),
+                    onClick = onOpenSecurityCenter,
+                    modifier = Modifier.testTag("menu_open_security_center"),
+                )
+                MenuRow(
+                    icon = Icons.Rounded.Science,
+                    label = stringResource(R.string.action_workbench),
+                    onClick = onOpenWorkbench,
+                    modifier = Modifier.testTag("menu_open_workbench"),
+                )
+                MenuRow(
+                    icon = Icons.Outlined.Settings,
+                    label = stringResource(R.string.settings_title),
+                    onClick = onOpenSettings,
+                    modifier = Modifier.testTag("menu_open_settings"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuSwitchRow(
+    icon: ImageVector,
+    label: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ListItem(
+        headlineContent = { Text(label) },
+        leadingContent = { Icon(icon, contentDescription = null) },
+        trailingContent = {
+            M3CheckSwitch(
+                checked = checked,
+                onCheckedChange = { onToggle() },
+                modifier = modifier,
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(onClick = onToggle),
+    )
+}
+
+@Composable
+private fun QuickMenuTile(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Card(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(70.dp),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(text = label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    ListItem(
+        headlineContent = {
+            Text(
+                text = label,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            )
+        },
+        leadingContent = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            )
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = modifier.clickable(enabled = enabled, onClick = onClick),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ShieldInfoBottomSheet(
+    activeTab: BrowserTabState,
+    settings: BrowserSettingsState,
+    sessionBlocked: Int,
+    onToggleShield: (Boolean) -> Unit,
+    onToggleTurboLite: (Boolean) -> Unit,
+    onToggleJavaScript: (Boolean) -> Unit,
+    onTextZoomChange: (Int) -> Unit,
+    onOpenSecurityCenter: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        val isSecure = !activeTab.isHomePage && UrlUtils.isSecureUrl(activeTab.url)
+        val host = if (activeTab.isHomePage) "oxide://newtab" else UrlUtils.extractDomain(activeTab.url)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (settings.shieldEnabled) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (settings.shieldEnabled) Icons.Rounded.Shield else Icons.Rounded.GppBad,
+                        contentDescription = null,
+                        tint = if (settings.shieldEnabled) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (settings.shieldEnabled) "Oxide Shield Active" else "Oxide Shield Paused",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        text = host,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Card(
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(text = "${activeTab.blockedOnPage}", style = MaterialTheme.typography.titleLarge)
+                        Text(text = "On page", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Card(
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = activeTab.lastLoadTimeMs?.let { "${it}ms" } ?: "—",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(text = "Load speed", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Card(
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(text = "$sessionBlocked", style = MaterialTheme.typography.titleLarge)
+                        Text(text = "Session", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+
+            if (!activeTab.isHomePage) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isSecure) MaterialTheme.colorScheme.tertiaryContainer
+                        else MaterialTheme.colorScheme.errorContainer,
+                        contentColor = if (isSecure) MaterialTheme.colorScheme.onTertiaryContainer
+                        else MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isSecure) Icons.Rounded.Lock else Icons.Rounded.GppBad,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isSecure) "Encrypted HTTPS connection" else "Unencrypted HTTP connection",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            activeTab.tlsCert?.let { cert ->
+                                Text(
+                                    text = "CA: ${cert.issuer} · Valid until ${cert.validNotAfter}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = onOpenSecurityCenter,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("shield_open_security_center"),
+            ) {
+                Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Open Security Center & TLS Pins")
+            }
+
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                ToggleListItem(
+                    icon = Icons.Rounded.Shield,
+                    title = stringResource(R.string.settings_oxide_shield),
+                    subtitle = stringResource(R.string.settings_oxide_shield_desc),
+                    checked = settings.shieldEnabled,
+                    onCheckedChange = onToggleShield,
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ToggleListItem(
+                    icon = Icons.Rounded.Bolt,
+                    title = "Turbo Lite (Block Images)",
+                    subtitle = "Skip network images for ultra-fast loading on slow connections",
+                    checked = settings.turboLiteMode,
+                    onCheckedChange = onToggleTurboLite,
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ToggleListItem(
+                    icon = Icons.Rounded.Code,
+                    title = stringResource(R.string.settings_js_default),
+                    subtitle = stringResource(R.string.settings_js_default_desc),
+                    checked = settings.javaScriptEnabled,
+                    onCheckedChange = onToggleJavaScript,
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.action_text_size)) },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FilledTonalIconButton(onClick = { onTextZoomChange(settings.textZoom - 10) }) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Decrease text size")
+                            }
+                            Text(
+                                text = "${settings.textZoom}%",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                            FilledTonalIconButton(onClick = { onTextZoomChange(settings.textZoom + 10) }) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Increase text size")
+                            }
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    settings: BrowserSettingsState,
+    webViewVersion: String,
+    webViewPackage: String,
+    onSearchEngineChange: (SearchEngine) -> Unit,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onShieldChange: (Boolean) -> Unit,
+    onTurboLiteChange: (Boolean) -> Unit,
+    onForceDarkWebChange: (Boolean) -> Unit,
+    onJsChange: (Boolean) -> Unit,
+    onDesktopDefaultChange: (Boolean) -> Unit,
+    onOpenSecurityCenter: () -> Unit,
+    onClearAllData: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    var showClearDialog by remember { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                navigationIcon = {
+                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("settings_back_button")) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                        )
+                    }
+                },
+                title = { Text(stringResource(R.string.settings_title)) },
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            item {
+                SectionBlock(title = stringResource(R.string.settings_search_engine)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SearchEngine.entries.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                pair.forEach { engine ->
+                                    val selected = settings.searchEngine == engine
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onSearchEngineChange(engine) },
+                                        leadingIcon = if (selected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        label = { Text(engine.displayName) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SectionBlock(title = stringResource(R.string.settings_appearance)) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        ThemeMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = settings.themeMode == mode,
+                                onClick = { onThemeModeChange(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = ThemeMode.entries.size,
+                                ),
+                            ) {
+                                Text(mode.displayName)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SectionBlock(title = "Speed, Privacy & Web") {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        ToggleListItem(
+                            icon = Icons.Rounded.Shield,
+                            title = stringResource(R.string.settings_oxide_shield),
+                            subtitle = "Blocks 90+ ad networks, trackers, and cryptominers for faster page loads",
+                            checked = settings.shieldEnabled,
+                            onCheckedChange = onShieldChange,
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Rounded.Bolt,
+                            title = "Turbo Lite (Data Saver)",
+                            subtitle = "Skip loading network images to maximize speed on mobile data",
+                            checked = settings.turboLiteMode,
+                            onCheckedChange = onTurboLiteChange,
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Rounded.DarkMode,
+                            title = "Force dark web pages",
+                            subtitle = "Applies smart dark-mode styling to bright websites",
+                            checked = settings.forceDarkWeb,
+                            onCheckedChange = onForceDarkWebChange,
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Rounded.Code,
+                            title = stringResource(R.string.settings_js_default),
+                            subtitle = stringResource(R.string.settings_js_default_desc),
+                            checked = settings.javaScriptEnabled,
+                            onCheckedChange = onJsChange,
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Outlined.DesktopWindows,
+                            title = stringResource(R.string.settings_desktop_default),
+                            subtitle = stringResource(R.string.settings_desktop_default_desc),
+                            checked = settings.desktopModeDefault,
+                            onCheckedChange = onDesktopDefaultChange,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = onOpenSecurityCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_open_security_center"),
+                    ) {
+                        Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Security Center & TLS Pinning")
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { showClearDialog = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("clear_data_button"),
+                    ) {
+                        Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_clear_data))
+                    }
+                }
+            }
+
+            item {
+                SectionBlock(title = stringResource(R.string.settings_engine_section)) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            KeyValueRow("Engine", "System Chromium WebView")
+                            KeyValueRow("Version", webViewVersion)
+                            KeyValueRow("Package", webViewPackage)
+                            KeyValueRow("Acceleration", "Hardware GPU + High Priority Renderer")
+                            KeyValueRow("UI Shell", "Material 3 · Jetpack Compose")
+                            KeyValueRow("Total Blocked", settings.totalBlockedRequests.toString())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            icon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null) },
+            title = { Text(stringResource(R.string.action_clear_data)) },
+            text = { Text(stringResource(R.string.settings_clear_confirm_desc)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearDialog = false
+                        onClearAllData()
+                    },
+                ) {
+                    Text(stringResource(R.string.action_clear_all), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SectionBlock(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        content()
+    }
+}
+
+@Composable
+private fun ToggleListItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle) },
+        leadingContent = { Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        trailingContent = { M3CheckSwitch(checked = checked, onCheckedChange = onCheckedChange) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable { onCheckedChange(!checked) },
+    )
+}
+
+@Composable
+private fun M3CheckSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        thumbContent = if (checked) {
+            {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                )
+            }
+        } else {
+            null
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun KeyValueRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

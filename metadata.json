@@ -1,0 +1,6 @@
+{
+  "name": "Oxide",
+  "description": "Fast, privacy-focused Chromium WebView browser for Android built with Kotlin and Jetpack Compose, featuring a Rust-inspired industrial design, multi-tab management, private mode, and local tracker blocking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

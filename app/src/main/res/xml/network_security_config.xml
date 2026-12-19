@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+        Strict transport baseline for Oxide:
+        1. Disallows cleartext HTTP traffic at the OS network layer.
+        2. Trusts only system root Certificate Authorities (rejects user-installed MITM CAs).
+    -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
