@@ -79,6 +79,21 @@ data class LongPressTarget(
     val isImage: Boolean,
 )
 
+data class PendingDownloadRequest(
+    val url: String,
+    val suggestedFileName: String,
+    val userAgent: String,
+    val contentDisposition: String,
+    val mimeType: String,
+    val contentLengthBytes: Long,
+    val wifiOnly: Boolean,
+)
+
+data class ClosedTabRecord(
+    val url: String,
+    val title: String,
+)
+
 sealed interface BrowserOverlay {
     data object None : BrowserOverlay
     data object TabSwitcher : BrowserOverlay
@@ -95,15 +110,18 @@ sealed interface BrowserOverlay {
 
 sealed interface WebCommand {
     data class LoadUrl(val tabId: String, val url: String) : WebCommand
+    data class ResetToBlank(val tabId: String) : WebCommand
     data class Reload(val tabId: String) : WebCommand
     data class Stop(val tabId: String) : WebCommand
     data class GoBack(val tabId: String) : WebCommand
     data class GoForward(val tabId: String) : WebCommand
+    data class ScrollToTop(val tabId: String) : WebCommand
+    data class PrintPage(val tabId: String, val documentTitle: String) : WebCommand
     data class FindAll(val tabId: String, val query: String) : WebCommand
     data class FindNext(val tabId: String, val forward: Boolean) : WebCommand
     data class ClearFind(val tabId: String) : WebCommand
     data class ExtractReaderMode(val tabId: String) : WebCommand
-    data class ApplyDarkWebCss(val tabId: String, val enabled: Boolean) : WebCommand
+    data class ApplyWebTone(val tabId: String, val enabled: Boolean, val darknessLevel: Int) : WebCommand
     data class InjectCspHardening(val tabId: String) : WebCommand
     data class DestroyTab(val tabId: String) : WebCommand
     data class DestroyTabs(val tabIds: List<String>) : WebCommand
@@ -125,6 +143,8 @@ data class BrowserUiState(
     val averageLoadTimeMs: Long? = null,
     val readerArticle: ReaderArticleState? = null,
     val longPressTarget: LongPressTarget? = null,
+    val pendingDownload: PendingDownloadRequest? = null,
+    val recentlyClosedTabs: List<ClosedTabRecord> = emptyList(),
     val activeWarning: SecurityWarningState? = null,
     val runtimeSecuritySnapshot: RuntimeSecuritySnapshot? = null,
     val securityThreatsBlocked: Int = 0,
@@ -264,9 +284,20 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openNewTab(isPrivate: Boolean, initialUrl: String = "", selectImmediately: Boolean = true) {
+        var safeInitialUrl = initialUrl
+        if (safeInitialUrl.isNotBlank()) {
+            if (settings.value.antiPhishingEnabled) {
+                val assessment = AntiPhishingAnalyzer.analyze(safeInitialUrl)
+                if (assessment.shouldWarn && !isHostPhishingBypassed(assessment.host)) {
+                    onPhishingDetected(_uiState.value.activeTabId, assessment)
+                    return
+                }
+            }
+            safeInitialUrl = HttpsEnforcer.enforce(safeInitialUrl, settings.value.httpsOnlyMode).targetUrl
+        }
         val tab = BrowserTabState(
-            url = initialUrl,
-            title = if (initialUrl.isNotBlank()) UrlUtils.extractDomain(initialUrl) else "",
+            url = safeInitialUrl,
+            title = if (safeInitialUrl.isNotBlank()) UrlUtils.extractDomain(safeInitialUrl) else "",
             isPrivate = isPrivate,
             isDesktopMode = settings.value.desktopModeDefault,
         )
@@ -278,19 +309,35 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 isFindBarVisible = if (selectImmediately) false else it.isFindBarVisible,
                 findQuery = if (selectImmediately) "" else it.findQuery,
                 isEditingUrl = false,
-                urlInput = if (selectImmediately) initialUrl else it.urlInput,
+                urlInput = if (selectImmediately) safeInitialUrl else it.urlInput,
                 tabSwitcherPrivateFilter = if (selectImmediately) isPrivate else it.tabSwitcherPrivateFilter,
                 longPressTarget = null,
             )
         }
-        if (initialUrl.isNotBlank() && selectImmediately) {
+        if (safeInitialUrl.isNotBlank() && selectImmediately) {
             pageStartTimestamps[tab.id] = SystemClock.elapsedRealtime()
-            _commands.tryEmit(WebCommand.LoadUrl(tab.id, initialUrl))
+            _commands.tryEmit(WebCommand.LoadUrl(tab.id, safeInitialUrl))
         }
         if (!selectImmediately) {
             _messages.tryEmit(if (isPrivate) "Opened in private tab" else "Opened in new tab")
         }
         if (!isPrivate) persistStandardTabs()
+    }
+
+    fun duplicateActiveTab() {
+        val tab = _uiState.value.activeTab
+        if (tab.isHomePage) {
+            openNewTab(isPrivate = tab.isPrivate)
+        } else {
+            openNewTab(isPrivate = tab.isPrivate, initialUrl = tab.url, selectImmediately = true)
+            _messages.tryEmit("Tab duplicated")
+        }
+    }
+
+    fun reopenLastClosedTab() {
+        val closed = _uiState.value.recentlyClosedTabs.firstOrNull() ?: return
+        _uiState.update { it.copy(recentlyClosedTabs = it.recentlyClosedTabs.drop(1)) }
+        openNewTab(isPrivate = false, initialUrl = closed.url, selectImmediately = true)
     }
 
     fun selectTab(tabId: String) {
@@ -311,6 +358,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun closeTab(tabId: String) {
         val current = _uiState.value
         val target = current.tabs.firstOrNull { it.id == tabId } ?: return
+        val updatedClosedHistory = if (!target.isPrivate && !target.isHomePage) {
+            (listOf(ClosedTabRecord(url = target.url, title = target.title.ifBlank { UrlUtils.extractDomain(target.url) })) +
+                current.recentlyClosedTabs).take(10)
+        } else {
+            current.recentlyClosedTabs
+        }
         pageStartTimestamps.remove(tabId)
         _commands.tryEmit(WebCommand.DestroyTab(tabId))
         val remaining = current.tabs.filterNot { it.id == tabId }
@@ -326,6 +379,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     urlInput = "",
                     isFindBarVisible = false,
                     tabSwitcherPrivateFilter = false,
+                    recentlyClosedTabs = updatedClosedHistory,
                 )
             }
         } else {
@@ -341,6 +395,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     activeTabId = nextActive,
                     urlInput = activeObj.url,
                     isFindBarVisible = false,
+                    recentlyClosedTabs = updatedClosedHistory,
                 )
             }
         }
@@ -445,10 +500,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val tabId = _uiState.value.activeTabId
         pageStartTimestamps.remove(tabId)
         _commands.tryEmit(WebCommand.Stop(tabId))
+        _commands.tryEmit(WebCommand.ResetToBlank(tabId))
         _commands.tryEmit(WebCommand.ClearFind(tabId))
         _uiState.update { state ->
             state.copy(
                 overlay = BrowserOverlay.None,
+                activeWarning = null,
                 isFindBarVisible = false,
                 findQuery = "",
                 isEditingUrl = false,
@@ -462,6 +519,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                             progress = 0,
                             errorMessage = null,
                             blockedOnPage = 0,
+                            tlsCert = null,
                             lastLoadTimeMs = null,
                             canGoBack = false,
                             canGoForward = false,
@@ -473,6 +531,36 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         persistStandardTabs()
+    }
+
+    fun printCurrentPage() {
+        val tab = _uiState.value.activeTab
+        if (tab.isHomePage) return
+        _uiState.update { it.copy(overlay = BrowserOverlay.None) }
+        val docName = tab.title.ifBlank { UrlUtils.extractDomain(tab.url) }.ifBlank { "Oxide Page" }
+        _commands.tryEmit(WebCommand.PrintPage(tab.id, docName))
+    }
+
+    fun scrollToTop() {
+        val tab = _uiState.value.activeTab
+        if (!tab.isHomePage) {
+            _commands.tryEmit(WebCommand.ScrollToTop(tab.id))
+        }
+    }
+
+    fun translateCurrentPage() {
+        val tab = _uiState.value.activeTab
+        if (tab.isHomePage) return
+        val encoded = Uri.encode(tab.url)
+        val translateUrl = "https://translate.google.com/translate?sl=auto&tl=en&u=$encoded"
+        navigateInput(translateUrl)
+    }
+
+    fun pinCurrentPageToHome() {
+        val tab = _uiState.value.activeTab
+        if (tab.isHomePage) return
+        _uiState.update { it.copy(overlay = BrowserOverlay.None) }
+        addPinnedShortcut(title = tab.title.ifBlank { UrlUtils.extractDomain(tab.url) }, url = tab.url)
     }
 
     fun startEditingUrl() {
@@ -577,25 +665,99 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(longPressTarget = null) }
     }
 
-    fun enqueueDownload(
+    fun requestDownload(
         url: String,
         userAgent: String = "",
         contentDisposition: String = "",
         mimeType: String = "",
         contentLength: Long = -1L,
+        bypassPrompt: Boolean = false,
     ) {
         if (url.isBlank()) return
-        val app = getApplication<Application>()
+        val upgradedUrl = HttpsEnforcer.enforce(url, settings.value.httpsOnlyMode).targetUrl
         val guessedMime = mimeType.ifBlank { "application/octet-stream" }
-        val fileName = URLUtil.guessFileName(url, contentDisposition, guessedMime)
+        val fileName = URLUtil.guessFileName(upgradedUrl, contentDisposition, guessedMime)
             .ifBlank { "oxide_download_${System.currentTimeMillis()}" }
 
+        if (settings.value.askBeforeDownload && !bypassPrompt) {
+            _uiState.update {
+                it.copy(
+                    pendingDownload = PendingDownloadRequest(
+                        url = upgradedUrl,
+                        suggestedFileName = fileName,
+                        userAgent = userAgent,
+                        contentDisposition = contentDisposition,
+                        mimeType = guessedMime,
+                        contentLengthBytes = contentLength,
+                        wifiOnly = settings.value.wifiOnlyDownloads,
+                    ),
+                )
+            }
+        } else {
+            executeDownload(
+                url = upgradedUrl,
+                fileName = fileName,
+                userAgent = userAgent,
+                mimeType = guessedMime,
+                contentLength = contentLength,
+                wifiOnly = settings.value.wifiOnlyDownloads,
+            )
+        }
+    }
+
+    fun dismissPendingDownload() {
+        _uiState.update { it.copy(pendingDownload = null) }
+    }
+
+    fun confirmPendingDownload(customFileName: String, wifiOnly: Boolean) {
+        val pending = _uiState.value.pendingDownload ?: return
+        _uiState.update { it.copy(pendingDownload = null) }
+        val cleanName = customFileName.trim()
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .ifBlank { pending.suggestedFileName }
+        executeDownload(
+            url = pending.url,
+            fileName = cleanName,
+            userAgent = pending.userAgent,
+            mimeType = pending.mimeType,
+            contentLength = pending.contentLengthBytes,
+            wifiOnly = wifiOnly,
+        )
+    }
+
+    fun retryDownload(item: DownloadEntity) {
+        executeDownload(
+            url = item.url,
+            fileName = item.fileName,
+            userAgent = "",
+            mimeType = item.mimeType,
+            contentLength = item.contentLengthBytes,
+            wifiOnly = settings.value.wifiOnlyDownloads,
+        )
+    }
+
+    private fun executeDownload(
+        url: String,
+        fileName: String,
+        userAgent: String,
+        mimeType: String,
+        contentLength: Long,
+        wifiOnly: Boolean,
+    ) {
+        val app = getApplication<Application>()
         val downloadId = runCatching {
             val dm = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             val request = DownloadManager.Request(Uri.parse(url)).apply {
                 setTitle(fileName)
                 setDescription(UrlUtils.extractDomain(url))
-                setMimeType(guessedMime)
+                setMimeType(mimeType)
+                if (wifiOnly) {
+                    setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
+                } else {
+                    setAllowedNetworkTypes(
+                        DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE,
+                    )
+                }
                 if (userAgent.isNotBlank()) addRequestHeader("User-Agent", userAgent)
                 val cookies = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
                 if (!cookies.isNullOrBlank()) addRequestHeader("Cookie", cookies)
@@ -614,17 +776,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 systemDownloadId = downloadId,
                 fileName = fileName,
                 url = url,
-                mimeType = guessedMime,
+                mimeType = mimeType,
                 contentLengthBytes = contentLength,
             )
         }
+        val modeNote = if (wifiOnly) " (Wi-Fi only)" else ""
         _messages.tryEmit(
-            if (downloadId >= 0L) "Downloading $fileName" else "Saved $fileName to Downloads",
+            if (downloadId >= 0L) "Downloading $fileName$modeNote" else "Saved $fileName to Downloads",
         )
     }
 
-    fun deleteDownload(id: Long) {
-        viewModelScope.launch { repository.deleteDownload(id) }
+    fun deleteDownload(item: DownloadEntity) {
+        if (item.systemDownloadId >= 0L) {
+            runCatching {
+                val dm = getApplication<Application>().getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                dm.remove(item.systemDownloadId)
+            }
+        }
+        viewModelScope.launch { repository.deleteDownload(item.id) }
     }
 
     fun clearDownloads() {
@@ -762,8 +931,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 },
             )
         }
-        if (settings.value.forceDarkWeb) {
-            _commands.tryEmit(WebCommand.ApplyDarkWebCss(tabId, true))
+        if (settings.value.forceDarkWeb && settings.value.webDarknessLevel > 0) {
+            _commands.tryEmit(
+                WebCommand.ApplyWebTone(
+                    tabId = tabId,
+                    enabled = true,
+                    darknessLevel = settings.value.webDarknessLevel,
+                ),
+            )
         }
         if (tab != null && !tab.isPrivate) {
             viewModelScope.launch { repository.recordHistory(url, resolvedTitle) }
@@ -869,9 +1044,29 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun setForceDarkWeb(enabled: Boolean) {
         repository.setForceDarkWeb(enabled)
+        val level = if (enabled && settings.value.webDarknessLevel == 0) {
+            repository.setWebDarknessLevel(92)
+            92
+        } else {
+            settings.value.webDarknessLevel
+        }
         val tab = _uiState.value.activeTab
-        if (!tab.isHomePage) _commands.tryEmit(WebCommand.ApplyDarkWebCss(tab.id, enabled))
+        if (!tab.isHomePage) {
+            _commands.tryEmit(WebCommand.ApplyWebTone(tab.id, enabled, level))
+        }
     }
+
+    fun setWebDarknessLevel(level: Int) {
+        repository.setWebDarknessLevel(level)
+        val clamped = level.coerceIn(0, 100)
+        val tab = _uiState.value.activeTab
+        if (!tab.isHomePage) {
+            _commands.tryEmit(WebCommand.ApplyWebTone(tab.id, clamped > 0, clamped))
+        }
+    }
+
+    fun setAskBeforeDownload(enabled: Boolean) = repository.setAskBeforeDownload(enabled)
+    fun setWifiOnlyDownloads(enabled: Boolean) = repository.setWifiOnlyDownloads(enabled)
 
     fun setJavaScriptEnabled(enabled: Boolean) {
         repository.setJavaScriptEnabled(enabled)

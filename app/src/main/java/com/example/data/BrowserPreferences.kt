@@ -15,6 +15,7 @@ data class BrowserSettingsState(
     val shieldEnabled: Boolean = true,
     val turboLiteMode: Boolean = false,
     val forceDarkWeb: Boolean = false,
+    val webDarknessLevel: Int = 92,
     val javaScriptEnabled: Boolean = true,
     val desktopModeDefault: Boolean = false,
     val textZoom: Int = 100,
@@ -24,6 +25,8 @@ data class BrowserSettingsState(
     val antiPhishingEnabled: Boolean = true,
     val blockThirdPartyCookies: Boolean = true,
     val strictCspMode: Boolean = true,
+    val askBeforeDownload: Boolean = true,
+    val wifiOnlyDownloads: Boolean = false,
     val pinnedHosts: Map<String, Set<String>> = emptyMap(),
 )
 
@@ -44,6 +47,7 @@ class BrowserPreferences(context: Context) {
             shieldEnabled = prefs.getBoolean(KEY_SHIELD_ENABLED, true),
             turboLiteMode = prefs.getBoolean(KEY_TURBO_LITE, false),
             forceDarkWeb = prefs.getBoolean(KEY_FORCE_DARK_WEB, false),
+            webDarknessLevel = prefs.getInt(KEY_WEB_DARKNESS_LEVEL, 92).coerceIn(0, 100),
             javaScriptEnabled = prefs.getBoolean(KEY_JS_ENABLED, true),
             desktopModeDefault = prefs.getBoolean(KEY_DESKTOP_DEFAULT, false),
             textZoom = prefs.getInt(KEY_TEXT_ZOOM, 100).coerceIn(75, 160),
@@ -53,6 +57,8 @@ class BrowserPreferences(context: Context) {
             antiPhishingEnabled = prefs.getBoolean(KEY_ANTI_PHISHING, true),
             blockThirdPartyCookies = prefs.getBoolean(KEY_BLOCK_3P_COOKIES, true),
             strictCspMode = prefs.getBoolean(KEY_STRICT_CSP, true),
+            askBeforeDownload = prefs.getBoolean(KEY_ASK_BEFORE_DOWNLOAD, true),
+            wifiOnlyDownloads = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, false),
             pinnedHosts = deserializePins(prefs.getString(KEY_PINNED_HOSTS, null)),
         )
     }
@@ -80,6 +86,29 @@ class BrowserPreferences(context: Context) {
     fun setForceDarkWeb(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_FORCE_DARK_WEB, enabled) }
         _state.value = _state.value.copy(forceDarkWeb = enabled)
+    }
+
+    fun setWebDarknessLevel(level: Int) {
+        val clamped = level.coerceIn(0, 100)
+        val autoEnable = clamped > 0
+        prefs.edit {
+            putInt(KEY_WEB_DARKNESS_LEVEL, clamped)
+            putBoolean(KEY_FORCE_DARK_WEB, autoEnable)
+        }
+        _state.value = _state.value.copy(
+            webDarknessLevel = clamped,
+            forceDarkWeb = autoEnable,
+        )
+    }
+
+    fun setAskBeforeDownload(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_ASK_BEFORE_DOWNLOAD, enabled) }
+        _state.value = _state.value.copy(askBeforeDownload = enabled)
+    }
+
+    fun setWifiOnlyDownloads(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_WIFI_ONLY_DOWNLOADS, enabled) }
+        _state.value = _state.value.copy(wifiOnlyDownloads = enabled)
     }
 
     fun setJavaScriptEnabled(enabled: Boolean) {
@@ -201,5 +230,8 @@ class BrowserPreferences(context: Context) {
         private const val KEY_BLOCK_3P_COOKIES = "block_3p_cookies"
         private const val KEY_STRICT_CSP = "strict_csp_mode"
         private const val KEY_PINNED_HOSTS = "pinned_hosts_json"
+        private const val KEY_WEB_DARKNESS_LEVEL = "web_darkness_level"
+        private const val KEY_ASK_BEFORE_DOWNLOAD = "ask_before_download"
+        private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     }
 }

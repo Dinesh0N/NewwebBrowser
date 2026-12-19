@@ -1,12 +1,16 @@
 package com.example.browser
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
 import android.os.Message
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -75,25 +79,6 @@ private const val READER_EXTRACT_JS = """
 })();
 """
 
-private const val ENABLE_DARK_CSS_JS = """
-(function() {
-  var id = '__oxide_force_dark__';
-  if (!document.getElementById(id)) {
-    var st = document.createElement('style');
-    st.id = id;
-    st.textContent = 'html { filter: invert(0.92) hue-rotate(180deg) !important; background: #121212 !important; } img, video, picture, canvas, svg, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }';
-    (document.head || document.documentElement).appendChild(st);
-  }
-})();
-"""
-
-private const val DISABLE_DARK_CSS_JS = """
-(function() {
-  var el = document.getElementById('__oxide_force_dark__');
-  if (el) el.remove();
-})();
-"""
-
 data class JsDialogState(
     val title: String,
     val message: String,
@@ -145,11 +130,26 @@ fun WebViewHost(
         pendingFileCallback = null
     }
 
+    fun applyWebTone(view: WebView, enabled: Boolean, darknessLevel: Int) {
+        val bgArgb = if (enabled && darknessLevel > 0) {
+            WebDarkModeEngine.backgroundArgb(darknessLevel)
+        } else {
+            AndroidColor.WHITE
+        }
+        view.setBackgroundColor(bgArgb)
+        view.evaluateJavascript(WebDarkModeEngine.buildInjectionJs(enabled, darknessLevel), null)
+    }
+
     fun applySettings(view: WebView, tab: BrowserTabState, s: BrowserSettingsState) {
         view.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        val bgArgb = if (s.forceDarkWeb && s.webDarknessLevel > 0) {
+            WebDarkModeEngine.backgroundArgb(s.webDarknessLevel)
+        } else {
+            AndroidColor.WHITE
+        }
+        view.setBackgroundColor(bgArgb)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             runCatching {
-                // Keep renderer isolated in Android's sandboxed multiprocess WebView with high priority
                 view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
             }
         }
@@ -170,7 +170,6 @@ fun WebViewHost(
             setSupportZoom(true)
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = false
-            // Strict WebView file & content isolation
             allowFileAccess = false
             allowContentAccess = false
             @Suppress("DEPRECATION")
@@ -179,7 +178,6 @@ fun WebViewHost(
             allowUniversalAccessFromFileURLs = false
             @Suppress("DEPRECATION")
             saveFormData = false
-            // Never allow insecure HTTP subresources on HTTPS pages
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             mediaPlaybackRequiresUserGesture = false
             loadsImagesAutomatically = !s.turboLiteMode
@@ -194,7 +192,8 @@ fun WebViewHost(
                 safeBrowsingEnabled = s.safeBrowsingEnabled
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                isAlgorithmicDarkeningAllowed = s.forceDarkWeb
+                // Disabled so Chromium never double-inverts our custom White-to-Black palette into light gray
+                isAlgorithmicDarkeningAllowed = false
             }
         }
     }
@@ -258,13 +257,11 @@ fun WebViewHost(
                     val urlStr = uri.toString()
                     val scheme = uri.scheme?.lowercase() ?: return true
 
-                    // Block dangerous non-web top-level schemes inside WebView
                     if (scheme in setOf("javascript", "data", "file", "vbscript", "content")) {
                         return true
                     }
 
                     if (scheme == "http" || scheme == "https") {
-                        // Enforce anti-phishing heuristic before allowing main-frame redirects
                         if (currentSettings.antiPhishingEnabled && request.isForMainFrame) {
                             val assessment = AntiPhishingAnalyzer.analyze(urlStr)
                             if (assessment.shouldWarn && !currentBypassChecker(assessment.host)) {
@@ -272,7 +269,6 @@ fun WebViewHost(
                                 return true
                             }
                         }
-                        // Strict HTTPS-Only upgrade for cleartext http:// links
                         if (scheme == "http" && currentSettings.httpsOnlyMode) {
                             val upgraded = HttpsEnforcer.enforce(urlStr, true)
                             if (upgraded.wasUpgraded) {
@@ -284,7 +280,6 @@ fun WebViewHost(
                         return false
                     }
 
-                    // Delegate safe external intents (e.g. mailto:, tel:) only for non-privileged schemes
                     if (scheme in setOf("mailto", "tel", "sms", "geo")) {
                         runCatching {
                             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
@@ -298,6 +293,7 @@ fun WebViewHost(
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     val safeUrl = url.orEmpty()
+                    if (safeUrl == "about:blank") return
                     loadedUrls[tab.id] = safeUrl
                     onPageStarted(
                         tab.id,
@@ -307,11 +303,23 @@ fun WebViewHost(
                     )
                 }
 
+                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                    val safeUrl = url.orEmpty()
+                    if (safeUrl.isBlank() || safeUrl == "about:blank") return
+                    if (view != null && currentSettings.forceDarkWeb && currentSettings.webDarknessLevel > 0) {
+                        applyWebTone(view, true, currentSettings.webDarknessLevel)
+                    }
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     val safeUrl = url.orEmpty()
+                    if (safeUrl == "about:blank") return
                     loadedUrls[tab.id] = safeUrl
-                    if (currentSettings.strictCspMode && safeUrl.startsWith("https://", ignoreCase = true)) {
-                        view?.evaluateJavascript(CspHardener.INJECT_CSP_JS, null)
+                    if (view != null) {
+                        if (currentSettings.strictCspMode && safeUrl.startsWith("https://", ignoreCase = true)) {
+                            view.evaluateJavascript(CspHardener.INJECT_CSP_JS, null)
+                        }
+                        applyWebTone(view, currentSettings.forceDarkWeb, currentSettings.webDarknessLevel)
                     }
                     val certInfo = if (safeUrl.startsWith("https://", ignoreCase = true)) {
                         CertificatePinningEngine.inspectSslCertificate(
@@ -337,7 +345,6 @@ fun WebViewHost(
                     handler: SslErrorHandler?,
                     error: SslError?,
                 ) {
-                    // Fail-closed TLS: ALWAYS cancel invalid/untrusted certificates
                     handler?.cancel()
                     val failingUrl = error?.url ?: view?.url.orEmpty()
                     val reason = CertificatePinningEngine.describeSslError(error?.primaryError ?: -1)
@@ -365,7 +372,6 @@ fun WebViewHost(
                     view: WebView?,
                     detail: RenderProcessGoneDetail?,
                 ): Boolean {
-                    // Isolated renderer process crashed or was reclaimed by OS — recover cleanly
                     webViewPool.remove(tab.id)
                     loadedUrls.remove(tab.id)
                     (view?.parent as? ViewGroup)?.removeView(view)
@@ -393,10 +399,12 @@ fun WebViewHost(
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    if (view?.url == "about:blank") return
                     onProgressChanged(tab.id, newProgress)
                 }
 
                 override fun onReceivedTitle(view: WebView?, title: String?) {
+                    if (view?.url == "about:blank" || title == "about:blank") return
                     onTitleChanged(tab.id, title.orEmpty())
                 }
 
@@ -477,7 +485,6 @@ fun WebViewHost(
                 }
 
                 override fun onPermissionRequest(request: PermissionRequest?) {
-                    // Minimal-permission enforcement: deny camera/mic/sensor WebRTC requests by default
                     request?.deny()
                 }
 
@@ -485,7 +492,6 @@ fun WebViewHost(
                     origin: String?,
                     callback: GeolocationPermissions.Callback?,
                 ) {
-                    // Minimal-permission enforcement: deny geolocation by default
                     callback?.invoke(origin, false, false)
                 }
 
@@ -522,6 +528,10 @@ fun WebViewHost(
                         view.loadUrl(command.url)
                     }
                 }
+                is WebCommand.ResetToBlank -> {
+                    loadedUrls.remove(command.tabId)
+                    webViewPool[command.tabId]?.loadUrl("about:blank")
+                }
                 is WebCommand.Reload -> webViewPool[command.tabId]?.reload()
                 is WebCommand.Stop -> webViewPool[command.tabId]?.stopLoading()
                 is WebCommand.GoBack -> {
@@ -530,14 +540,32 @@ fun WebViewHost(
                 is WebCommand.GoForward -> {
                     webViewPool[command.tabId]?.let { if (it.canGoForward()) it.goForward() }
                 }
+                is WebCommand.ScrollToTop -> {
+                    webViewPool[command.tabId]?.let { view ->
+                        view.scrollTo(0, 0)
+                        view.evaluateJavascript("window.scrollTo({top: 0, behavior: 'smooth'});", null)
+                    }
+                }
+                is WebCommand.PrintPage -> {
+                    webViewPool[command.tabId]?.let { view ->
+                        runCatching {
+                            val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                            val adapter = view.createPrintDocumentAdapter(command.documentTitle)
+                            printManager?.print(
+                                command.documentTitle,
+                                adapter,
+                                PrintAttributes.Builder().build(),
+                            )
+                        }
+                    }
+                }
                 is WebCommand.FindAll -> webViewPool[command.tabId]?.findAllAsync(command.query)
                 is WebCommand.FindNext -> webViewPool[command.tabId]?.findNext(command.forward)
                 is WebCommand.ClearFind -> webViewPool[command.tabId]?.clearMatches()
-                is WebCommand.ApplyDarkWebCss -> {
-                    webViewPool[command.tabId]?.evaluateJavascript(
-                        if (command.enabled) ENABLE_DARK_CSS_JS else DISABLE_DARK_CSS_JS,
-                        null,
-                    )
+                is WebCommand.ApplyWebTone -> {
+                    webViewPool[command.tabId]?.let { view ->
+                        applyWebTone(view, command.enabled, command.darknessLevel)
+                    }
                 }
                 is WebCommand.InjectCspHardening -> {
                     webViewPool[command.tabId]?.evaluateJavascript(CspHardener.INJECT_CSP_JS, null)

@@ -217,7 +217,9 @@ fun BrowserScreen(
                             onPageError = viewModel::onPageError,
                             onRequestBlocked = viewModel::onRequestBlocked,
                             onFindMatchesUpdated = viewModel::onFindMatchesUpdated,
-                            onDownloadRequested = viewModel::enqueueDownload,
+                            onDownloadRequested = { url, ua, cd, mime, len ->
+                                viewModel.requestDownload(url, ua, cd, mime, len)
+                            },
                             onOpenPopupUrl = { url ->
                                 viewModel.openNewTab(isPrivate = activeTab.isPrivate, initialUrl = url)
                             },
@@ -305,10 +307,12 @@ fun BrowserScreen(
                 tabs = uiState.tabs,
                 activeTabId = uiState.activeTabId,
                 showPrivate = uiState.tabSwitcherPrivateFilter,
+                recentlyClosedCount = uiState.recentlyClosedTabs.size,
                 onFilterChange = viewModel::setTabSwitcherPrivateFilter,
                 onSelectTab = viewModel::selectTab,
                 onCloseTab = viewModel::closeTab,
                 onNewTab = { isPriv -> viewModel.openNewTab(isPrivate = isPriv) },
+                onReopenClosedTab = viewModel::reopenLastClosedTab,
                 onCloseAll = viewModel::closeAllTabs,
                 onDismiss = viewModel::closeOverlay,
             )
@@ -346,10 +350,17 @@ fun BrowserScreen(
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            DownloadsScreen(
+            DownloadsManagerScreen(
                 downloads = downloads,
                 onOpenDownload = { item -> openDownloadedItem(context, item, viewModel) },
+                onShareDownload = { item -> shareDownloadedItem(context, item) },
+                onCopyDownloadUrl = { url ->
+                    copyToClipboard(context, url)
+                    viewModel.notifyMessage(context.getString(R.string.msg_link_copied))
+                },
+                onRetryDownload = viewModel::retryDownload,
                 onDeleteDownload = viewModel::deleteDownload,
+                onAddManualDownload = { url -> viewModel.requestDownload(url = url, bypassPrompt = false) },
                 onClearAll = viewModel::clearDownloads,
                 onDismiss = viewModel::closeOverlay,
             )
@@ -382,6 +393,9 @@ fun BrowserScreen(
                 onShieldChange = viewModel::setShieldEnabled,
                 onTurboLiteChange = viewModel::setTurboLiteMode,
                 onForceDarkWebChange = viewModel::setForceDarkWeb,
+                onWebDarknessChange = viewModel::setWebDarknessLevel,
+                onAskBeforeDownloadChange = viewModel::setAskBeforeDownload,
+                onWifiOnlyDownloadsChange = viewModel::setWifiOnlyDownloads,
                 onJsChange = viewModel::setJavaScriptEnabled,
                 onDesktopDefaultChange = viewModel::setDesktopModeDefault,
                 onOpenSecurityCenter = { viewModel.openOverlay(BrowserOverlay.SecurityCenter) },
@@ -434,13 +448,17 @@ fun BrowserScreen(
                 activeTab = activeTab,
                 settings = settings,
                 isBookmarked = isCurrentBookmarked,
+                hasRecentlyClosedTab = uiState.recentlyClosedTabs.isNotEmpty(),
                 onDismiss = viewModel::closeOverlay,
                 onNewTab = { viewModel.openNewTab(isPrivate = false) },
                 onNewPrivateTab = { viewModel.openNewTab(isPrivate = true) },
+                onDuplicateTab = viewModel::duplicateActiveTab,
+                onReopenClosedTab = viewModel::reopenLastClosedTab,
                 onToggleBookmark = {
                     viewModel.closeOverlay()
                     viewModel.toggleCurrentBookmark()
                 },
+                onPinToHome = viewModel::pinCurrentPageToHome,
                 onShare = {
                     viewModel.closeOverlay()
                     shareUrl(context, activeTab.url, activeTab.title)
@@ -453,6 +471,12 @@ fun BrowserScreen(
                 onOpenExternal = {
                     viewModel.closeOverlay()
                     openExternal(context, activeTab.url)
+                },
+                onPrintPdf = viewModel::printCurrentPage,
+                onTranslatePage = viewModel::translateCurrentPage,
+                onScrollToTop = {
+                    viewModel.closeOverlay()
+                    viewModel.scrollToTop()
                 },
                 onOpenBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
                 onOpenHistory = { viewModel.openOverlay(BrowserOverlay.History) },
@@ -482,6 +506,7 @@ fun BrowserScreen(
                 onToggleShield = viewModel::setShieldEnabled,
                 onToggleTurboLite = viewModel::setTurboLiteMode,
                 onToggleJavaScript = viewModel::setJavaScriptEnabled,
+                onWebDarknessChange = viewModel::setWebDarknessLevel,
                 onTextZoomChange = viewModel::setTextZoom,
                 onOpenSecurityCenter = { viewModel.openOverlay(BrowserOverlay.SecurityCenter) },
                 onDismiss = viewModel::closeOverlay,
@@ -522,8 +547,20 @@ fun BrowserScreen(
                 },
                 onDownload = {
                     viewModel.dismissLongPressMenu()
-                    viewModel.enqueueDownload(url = target.url)
+                    viewModel.requestDownload(url = target.url)
                 },
+            )
+        }
+
+        uiState.pendingDownload?.let { request ->
+            DownloadConfirmDialog(
+                request = request,
+                onDismiss = viewModel::dismissPendingDownload,
+                onCopyUrl = {
+                    copyToClipboard(context, request.url)
+                    viewModel.notifyMessage(context.getString(R.string.msg_link_copied))
+                },
+                onConfirm = viewModel::confirmPendingDownload,
             )
         }
 
@@ -667,6 +704,29 @@ private fun openDownloadedItem(
     if (!opened) {
         viewModel.closeOverlay()
         viewModel.navigateInput(item.url)
+    }
+}
+
+private fun shareDownloadedItem(context: Context, item: DownloadEntity) {
+    val sharedFile = runCatching {
+        if (item.systemDownloadId >= 0L) {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val uri = dm.getUriForDownloadedFile(item.systemDownloadId)
+            if (uri != null) {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = item.mimeType.ifBlank { "*/*" }
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, item.fileName)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, null))
+                return@runCatching true
+            }
+        }
+        false
+    }.getOrDefault(false)
+    if (!sharedFile) {
+        shareUrl(context, item.url, item.fileName)
     }
 }
 

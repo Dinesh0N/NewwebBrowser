@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ChromeReaderMode
@@ -36,15 +38,23 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -100,13 +110,20 @@ fun MoreMenuBottomSheet(
     activeTab: BrowserTabState,
     settings: BrowserSettingsState,
     isBookmarked: Boolean,
+    hasRecentlyClosedTab: Boolean,
     onDismiss: () -> Unit,
     onNewTab: () -> Unit,
     onNewPrivateTab: () -> Unit,
+    onDuplicateTab: () -> Unit,
+    onReopenClosedTab: () -> Unit,
     onToggleBookmark: () -> Unit,
+    onPinToHome: () -> Unit,
     onShare: () -> Unit,
     onCopyUrl: () -> Unit,
     onOpenExternal: () -> Unit,
+    onPrintPdf: () -> Unit,
+    onTranslatePage: () -> Unit,
+    onScrollToTop: () -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -203,6 +220,48 @@ fun MoreMenuBottomSheet(
                     modifier = Modifier.testTag("menu_find_in_page"),
                 )
                 MenuRow(
+                    icon = Icons.Rounded.Translate,
+                    label = "Translate page",
+                    enabled = !activeTab.isHomePage,
+                    onClick = onTranslatePage,
+                    modifier = Modifier.testTag("menu_translate_page"),
+                )
+                MenuRow(
+                    icon = Icons.Rounded.Print,
+                    label = "Save as PDF / Print",
+                    enabled = !activeTab.isHomePage,
+                    onClick = onPrintPdf,
+                    modifier = Modifier.testTag("menu_print_pdf"),
+                )
+                MenuRow(
+                    icon = Icons.Rounded.ContentCopy,
+                    label = "Duplicate tab",
+                    onClick = onDuplicateTab,
+                    modifier = Modifier.testTag("menu_duplicate_tab"),
+                )
+                if (hasRecentlyClosedTab) {
+                    MenuRow(
+                        icon = Icons.Rounded.Restore,
+                        label = "Reopen closed tab",
+                        onClick = onReopenClosedTab,
+                        modifier = Modifier.testTag("menu_reopen_closed_tab"),
+                    )
+                }
+                MenuRow(
+                    icon = Icons.Rounded.PushPin,
+                    label = "Pin page to Home",
+                    enabled = !activeTab.isHomePage,
+                    onClick = onPinToHome,
+                    modifier = Modifier.testTag("menu_pin_to_home"),
+                )
+                MenuRow(
+                    icon = Icons.Rounded.VerticalAlignTop,
+                    label = "Scroll to top",
+                    enabled = !activeTab.isHomePage,
+                    onClick = onScrollToTop,
+                    modifier = Modifier.testTag("menu_scroll_to_top"),
+                )
+                MenuRow(
                     icon = Icons.Outlined.ContentCopy,
                     label = stringResource(R.string.action_copy_url),
                     enabled = !activeTab.isHomePage,
@@ -234,7 +293,11 @@ fun MoreMenuBottomSheet(
                 )
                 MenuSwitchRow(
                     icon = Icons.Rounded.DarkMode,
-                    label = "Force dark web pages",
+                    label = if (settings.forceDarkWeb) {
+                        "Dark web pages (${settings.webDarknessLevel}%)"
+                    } else {
+                        "Force dark web pages"
+                    },
                     checked = settings.forceDarkWeb,
                     onToggle = onToggleForceDarkWeb,
                     modifier = Modifier.testTag("menu_dark_web_switch"),
@@ -357,12 +420,15 @@ fun ShieldInfoBottomSheet(
     onToggleShield: (Boolean) -> Unit,
     onToggleTurboLite: (Boolean) -> Unit,
     onToggleJavaScript: (Boolean) -> Unit,
+    onWebDarknessChange: (Int) -> Unit,
     onTextZoomChange: (Int) -> Unit,
     onOpenSecurityCenter: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         val isSecure = !activeTab.isHomePage && UrlUtils.isSecureUrl(activeTab.url)
@@ -370,6 +436,7 @@ fun ShieldInfoBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
@@ -558,6 +625,13 @@ fun ShieldInfoBottomSheet(
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                WebDarknessSliderCard(
+                    enabled = settings.forceDarkWeb,
+                    level = settings.webDarknessLevel,
+                    onLevelChange = onWebDarknessChange,
+                    showLivePreview = false,
+                )
             }
         }
     }
@@ -574,6 +648,9 @@ fun SettingsScreen(
     onShieldChange: (Boolean) -> Unit,
     onTurboLiteChange: (Boolean) -> Unit,
     onForceDarkWebChange: (Boolean) -> Unit,
+    onWebDarknessChange: (Int) -> Unit,
+    onAskBeforeDownloadChange: (Boolean) -> Unit,
+    onWifiOnlyDownloadsChange: (Boolean) -> Unit,
     onJsChange: (Boolean) -> Unit,
     onDesktopDefaultChange: (Boolean) -> Unit,
     onOpenSecurityCenter: () -> Unit,
@@ -684,10 +761,32 @@ fun SettingsScreen(
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         ToggleListItem(
                             icon = Icons.Rounded.DarkMode,
-                            title = "Force dark web pages",
-                            subtitle = "Applies smart dark-mode styling to bright websites",
+                            title = "Custom Web Page Color (Force Dark)",
+                            subtitle = "Dial exact webpage tone from pure White (#FFFFFF) to pure AMOLED Black (#000000)",
                             checked = settings.forceDarkWeb,
                             onCheckedChange = onForceDarkWebChange,
+                        )
+                        WebDarknessSliderCard(
+                            enabled = settings.forceDarkWeb,
+                            level = settings.webDarknessLevel,
+                            onLevelChange = onWebDarknessChange,
+                            showLivePreview = true,
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Rounded.Download,
+                            title = "Ask before downloading",
+                            subtitle = "Confirm file name and network before saving files",
+                            checked = settings.askBeforeDownload,
+                            onCheckedChange = onAskBeforeDownloadChange,
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Rounded.Wifi,
+                            title = "Wi-Fi only downloads",
+                            subtitle = "Wait for Wi-Fi before downloading files by default",
+                            checked = settings.wifiOnlyDownloads,
+                            onCheckedChange = onWifiOnlyDownloadsChange,
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         ToggleListItem(

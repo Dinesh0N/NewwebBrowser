@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AssistChip
@@ -87,10 +88,12 @@ fun TabSwitcherScreen(
     tabs: List<BrowserTabState>,
     activeTabId: String,
     showPrivate: Boolean,
+    recentlyClosedCount: Int,
     onFilterChange: (Boolean) -> Unit,
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onNewTab: (Boolean) -> Unit,
+    onReopenClosedTab: () -> Unit,
     onCloseAll: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -160,6 +163,19 @@ fun TabSwitcherScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.navigationBarsPadding(),
             ) {
+                if (!showPrivate && recentlyClosedCount > 0) {
+                    FloatingActionButton(
+                        onClick = onReopenClosedTab,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.testTag("tabs_reopen_closed_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Restore,
+                            contentDescription = "Reopen last closed tab",
+                        )
+                    }
+                }
                 if (!showPrivate) {
                     FloatingActionButton(
                         onClick = { onNewTab(true) },
