@@ -23,7 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CenterFocusWeak
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
@@ -37,6 +40,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -74,18 +78,22 @@ fun NewTabHomeScreen(
     totalBlockedRequests: Long,
     averageLoadTimeMs: Long?,
     downloadCount: Int,
+    offlinePageCount: Int,
     webViewVersion: String,
     pinnedShortcuts: List<PinnedShortcutEntity>,
     recentBookmarks: List<BookmarkEntity>,
     migrationCompletedSteps: Int,
     migrationTotalSteps: Int,
     onFocusSearch: () -> Unit,
+    onVoiceSearch: () -> Unit,
+    onGoogleLens: () -> Unit,
     onNewPrivateTab: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onAddShortcut: (title: String, url: String) -> Unit,
     onDeleteShortcut: (Long) -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenOfflinePages: () -> Unit,
     onToggleTurboLite: () -> Unit,
     onOpenWorkbench: () -> Unit,
     modifier: Modifier = Modifier,
@@ -176,6 +184,28 @@ fun NewTabHomeScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            IconButton(
+                                onClick = onVoiceSearch,
+                                modifier = Modifier.testTag("home_voice_search_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = "Voice search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = onGoogleLens,
+                                modifier = Modifier.testTag("home_google_lens_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CenterFocusWeak,
+                                    contentDescription = "Google Lens",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                             if (!isPrivate) {
                                 FilledTonalIconButton(
                                     onClick = onNewPrivateTab,
@@ -236,37 +266,55 @@ fun NewTabHomeScreen(
                 }
             }
 
-            // Quick Mode Pills (Turbo Lite + Rust Workbench compact shortcut)
+            // Quick Mode Pills (Turbo Lite, Offline Pages, Rust Workbench)
             item {
-                Row(
+                androidx.compose.foundation.lazy.LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    AssistChip(
-                        onClick = onToggleTurboLite,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Bolt,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (turboLiteMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        label = { Text(if (turboLiteMode) "Turbo Lite: ON" else "Turbo Lite: OFF") },
-                        modifier = Modifier.testTag("home_turbo_chip"),
-                    )
-                    AssistChip(
-                        onClick = onOpenWorkbench,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Science,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                        label = { Text("Rust Workbench ($migrationCompletedSteps/$migrationTotalSteps)") },
-                        modifier = Modifier.testTag("home_workbench_chip"),
-                    )
+                    item {
+                        AssistChip(
+                            onClick = onToggleTurboLite,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bolt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (turboLiteMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            label = { Text(if (turboLiteMode) "Turbo Lite: ON" else "Turbo Lite: OFF") },
+                            modifier = Modifier.testTag("home_turbo_chip"),
+                        )
+                    }
+                    item {
+                        AssistChip(
+                            onClick = onOpenOfflinePages,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.OfflinePin,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = { Text("Offline ($offlinePageCount)") },
+                            modifier = Modifier.testTag("home_offline_chip"),
+                        )
+                    }
+                    item {
+                        AssistChip(
+                            onClick = onOpenWorkbench,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Science,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = { Text("Rust Workbench ($migrationCompletedSteps/$migrationTotalSteps)") },
+                            modifier = Modifier.testTag("home_workbench_chip"),
+                        )
+                    }
                 }
             }
 

@@ -10,6 +10,7 @@ class BrowserRepository(
     private val migrationProgressDao: MigrationProgressDao,
     private val downloadDao: DownloadDao,
     private val pinnedShortcutDao: PinnedShortcutDao,
+    private val offlinePageDao: OfflinePageDao,
     private val preferences: BrowserPreferences,
 ) {
     val bookmarks: Flow<List<BookmarkEntity>> = bookmarkDao.observeAll()
@@ -17,6 +18,7 @@ class BrowserRepository(
     val migrationProgress: Flow<List<MigrationStepProgressEntity>> = migrationProgressDao.observeAll()
     val downloads: Flow<List<DownloadEntity>> = downloadDao.observeAll()
     val pinnedShortcuts: Flow<List<PinnedShortcutEntity>> = pinnedShortcutDao.observeAll()
+    val offlinePages: Flow<List<OfflinePageEntity>> = offlinePageDao.observeAll()
     val settings: StateFlow<BrowserSettingsState> = preferences.state
 
     suspend fun seedDefaultShortcutsIfEmpty() {
@@ -120,8 +122,34 @@ class BrowserRepository(
 
     suspend fun resetMigrationProgress() = migrationProgressDao.clearAll()
 
+    suspend fun saveOfflinePage(
+        title: String,
+        url: String,
+        filePath: String,
+        sizeBytes: Long,
+    ) {
+        val domain = UrlUtils.extractDomain(url)
+        offlinePageDao.upsert(
+            OfflinePageEntity(
+                title = title.ifBlank { domain.ifBlank { url } },
+                url = url,
+                domain = domain,
+                filePath = filePath,
+                sizeBytes = sizeBytes,
+            ),
+        )
+    }
+
+    suspend fun deleteOfflinePage(id: Long) = offlinePageDao.deleteById(id)
+    suspend fun clearOfflinePages() = offlinePageDao.clearAll()
+
     fun setSearchEngine(engine: SearchEngine) = preferences.setSearchEngine(engine)
     fun setThemeMode(mode: ThemeMode) = preferences.setThemeMode(mode)
+    fun setAccentTheme(accent: AccentTheme) = preferences.setAccentTheme(accent)
+    fun setBottomAddressBar(enabled: Boolean) = preferences.setBottomAddressBar(enabled)
+    fun setPullToRefreshEnabled(enabled: Boolean) = preferences.setPullToRefreshEnabled(enabled)
+    fun setBiometricAppLock(enabled: Boolean) = preferences.setBiometricAppLock(enabled)
+    fun setBiometricPrivateLock(enabled: Boolean) = preferences.setBiometricPrivateLock(enabled)
     fun setShieldEnabled(enabled: Boolean) = preferences.setShieldEnabled(enabled)
     fun setTurboLiteMode(enabled: Boolean) = preferences.setTurboLiteMode(enabled)
     fun setForceDarkWeb(enabled: Boolean) = preferences.setForceDarkWeb(enabled)

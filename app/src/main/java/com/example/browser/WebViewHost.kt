@@ -11,7 +11,9 @@ import android.os.Build
 import android.os.Message
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -50,6 +52,7 @@ import com.example.security.AntiPhishingAnalyzer
 import com.example.security.CertificatePinningEngine
 import com.example.security.CspHardener
 import com.example.security.HttpsEnforcer
+import com.example.security.OfflineArchiveHelper
 import com.example.security.PhishingAssessment
 import com.example.security.TlsCertificateInfo
 import kotlinx.coroutines.flow.SharedFlow
@@ -103,6 +106,11 @@ fun WebViewHost(
     onOpenPopupUrl: (String) -> Unit,
     onLongPressLink: (url: String, isImage: Boolean) -> Unit,
     onReaderExtracted: (title: String, paragraphs: List<String>) -> Unit,
+    onReadAloudExtracted: (title: String, paragraphs: List<String>) -> Unit,
+    onOfflineArchiveSaved: (filePath: String?, title: String, url: String) -> Unit,
+    onSniffedMedia: (tabId: String, item: DetectedMediaItem) -> Unit,
+    onPageMediaExtracted: (tabId: String, items: List<DetectedMediaItem>) -> Unit,
+    onPullToRefreshProgress: (progress: Float) -> Unit,
     onEnterFullscreen: (view: View, callback: WebChromeClient.CustomViewCallback) -> Unit,
     onExitFullscreen: () -> Unit,
     onJsDialog: (JsDialogState) -> Unit,
@@ -170,7 +178,7 @@ fun WebViewHost(
             setSupportZoom(true)
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = false
-            allowFileAccess = false
+            allowFileAccess = OfflineArchiveHelper.isTrustedOfflineArchive(context, tab.url)
             allowContentAccess = false
             @Suppress("DEPRECATION")
             allowFileAccessFromFileURLs = false
@@ -236,6 +244,61 @@ fun WebViewHost(
                     else -> false
                 }
             }
+            // Native top-of-page pull-to-refresh gesture without hijacking normal page scroll
+            val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+            val pullThresholdPx = (110f * context.resources.displayMetrics.density).coerceAtLeast(180f)
+            var pullStartY = -1f
+            var lastPullProgress = 0f
+            setOnTouchListener { v, event ->
+                if (!currentSettings.pullToRefreshEnabled) {
+                    if (lastPullProgress > 0f) {
+                        lastPullProgress = 0f
+                        onPullToRefreshProgress(0f)
+                    }
+                    return@setOnTouchListener false
+                }
+                val wv = v as? WebView ?: return@setOnTouchListener false
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        pullStartY = if (wv.scrollY == 0) event.rawY else -1f
+                        lastPullProgress = 0f
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (pullStartY >= 0f && wv.scrollY == 0) {
+                            val dy = event.rawY - pullStartY
+                            if (dy > touchSlop * 2f) {
+                                val progress = ((dy - touchSlop * 2f) / pullThresholdPx).coerceIn(0f, 1.15f)
+                                lastPullProgress = progress
+                                onPullToRefreshProgress(progress)
+                            } else if (dy < 0f && lastPullProgress > 0f) {
+                                pullStartY = -1f
+                                lastPullProgress = 0f
+                                onPullToRefreshProgress(0f)
+                            }
+                        } else if (lastPullProgress > 0f) {
+                            pullStartY = -1f
+                            lastPullProgress = 0f
+                            onPullToRefreshProgress(0f)
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val shouldReload = event.actionMasked == MotionEvent.ACTION_UP &&
+                            lastPullProgress >= 1f &&
+                            wv.scrollY == 0 &&
+                            !wv.url.isNullOrBlank() &&
+                            wv.url != "about:blank"
+                        pullStartY = -1f
+                        if (lastPullProgress > 0f) {
+                            lastPullProgress = 0f
+                            onPullToRefreshProgress(0f)
+                        }
+                        if (shouldReload) {
+                            wv.reload()
+                        }
+                    }
+                }
+                false
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
                     view: WebView?,
@@ -245,6 +308,10 @@ fun WebViewHost(
                     if (currentSettings.shieldEnabled && TrackerBlocker.shouldBlock(reqUrl)) {
                         post { onRequestBlocked(tab.id) }
                         return TrackerBlocker.emptyResponse()
+                    }
+                    val detected = PageMediaExtractor.classifyMediaUrl(reqUrl)
+                    if (detected != null) {
+                        post { onSniffedMedia(tab.id, detected) }
                     }
                     return super.shouldInterceptRequest(view, request)
                 }
@@ -257,7 +324,10 @@ fun WebViewHost(
                     val urlStr = uri.toString()
                     val scheme = uri.scheme?.lowercase() ?: return true
 
-                    if (scheme in setOf("javascript", "data", "file", "vbscript", "content")) {
+                    if (scheme == "file") {
+                        return !OfflineArchiveHelper.isTrustedOfflineArchive(context, urlStr)
+                    }
+                    if (scheme in setOf("javascript", "data", "vbscript", "content")) {
                         return true
                     }
 
@@ -524,8 +594,25 @@ fun WebViewHost(
             when (command) {
                 is WebCommand.LoadUrl -> {
                     webViewPool[command.tabId]?.let { view ->
+                        view.settings.allowFileAccess =
+                            OfflineArchiveHelper.isTrustedOfflineArchive(context, command.url)
                         loadedUrls[command.tabId] = command.url
                         view.loadUrl(command.url)
+                    }
+                }
+                is WebCommand.LoadOfflineArchive -> {
+                    webViewPool[command.tabId]?.let { view ->
+                        if (OfflineArchiveHelper.isTrustedOfflineArchive(context, command.filePath)) {
+                            view.settings.allowFileAccess = true
+                            val fileUrl = OfflineArchiveHelper.toFileUrl(command.filePath)
+                            loadedUrls[command.tabId] = fileUrl
+                            view.loadUrl(fileUrl)
+                        }
+                    }
+                }
+                is WebCommand.SaveOfflineArchive -> {
+                    webViewPool[command.tabId]?.saveWebArchive(command.filePath, false) { savedPath ->
+                        onOfflineArchiveSaved(savedPath, command.title, command.url)
                     }
                 }
                 is WebCommand.ResetToBlank -> {
@@ -574,6 +661,17 @@ fun WebViewHost(
                     webViewPool[command.tabId]?.evaluateJavascript(READER_EXTRACT_JS) { raw ->
                         val parsed = parseReaderJson(raw)
                         onReaderExtracted(parsed.first, parsed.second)
+                    }
+                }
+                is WebCommand.ExtractReadAloud -> {
+                    webViewPool[command.tabId]?.evaluateJavascript(READER_EXTRACT_JS) { raw ->
+                        val parsed = parseReaderJson(raw)
+                        onReadAloudExtracted(parsed.first, parsed.second)
+                    }
+                }
+                is WebCommand.ExtractPageMedia -> {
+                    webViewPool[command.tabId]?.evaluateJavascript(PageMediaExtractor.EXTRACT_PAGE_MEDIA_JS) { raw ->
+                        onPageMediaExtracted(command.tabId, PageMediaExtractor.parseExtractedMediaJson(raw))
                     }
                 }
                 is WebCommand.DestroyTab -> {

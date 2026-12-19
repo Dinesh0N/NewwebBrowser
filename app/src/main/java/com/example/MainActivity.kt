@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
             }
             OxideTheme(
                 darkTheme = useDark,
+                accentTheme = settings.accentTheme,
                 isPrivate = uiState.activeTab.isPrivate,
             ) {
                 BrowserScreen(
@@ -41,6 +42,13 @@ class MainActivity : ComponentActivity() {
                     workbenchViewModel = workbenchViewModel,
                 )
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            browserViewModel.onAppBackgrounded()
         }
     }
 

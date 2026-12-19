@@ -22,7 +22,9 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CenterFocusWeak
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -69,6 +71,7 @@ private enum class ReaderPaper(val label: String, val bg: Color, val ink: Color)
 @Composable
 fun ReaderModeScreen(
     article: ReaderArticleState,
+    onReadAloud: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -108,6 +111,12 @@ fun ReaderModeScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = onReadAloud,
+                        modifier = Modifier.testTag("reader_listen_button"),
+                    ) {
+                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = "Read Aloud")
+                    }
                     IconButton(onClick = { fontSizeSp = (fontSizeSp - 2).coerceAtLeast(13) }) {
                         Icon(Icons.Rounded.Remove, contentDescription = "Smaller text")
                     }
@@ -183,6 +192,7 @@ fun LongPressContextSheet(
     onCopyLink: () -> Unit,
     onShareLink: () -> Unit,
     onDownload: () -> Unit,
+    onSearchWithLens: () -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -208,6 +218,13 @@ fun LongPressContextSheet(
             ContextActionRow(Icons.Rounded.VisibilityOff, "Open in private tab", onOpenInPrivateTab)
             ContextActionRow(Icons.Outlined.ContentCopy, "Copy link address", onCopyLink)
             ContextActionRow(Icons.Outlined.Share, "Share link", onShareLink)
+            if (target.isImage) {
+                ContextActionRow(
+                    icon = Icons.Rounded.CenterFocusWeak,
+                    label = "Search image with Google Lens",
+                    onClick = onSearchWithLens,
+                )
+            }
             ContextActionRow(
                 icon = if (target.isImage) Icons.Rounded.Download else Icons.AutoMirrored.Rounded.OpenInNew,
                 label = if (target.isImage) "Download image" else "Download link",

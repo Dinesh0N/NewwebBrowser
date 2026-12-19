@@ -57,6 +57,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         migrationProgressDao = database.migrationProgressDao(),
         downloadDao = database.downloadDao(),
         pinnedShortcutDao = database.pinnedShortcutDao(),
+        offlinePageDao = database.offlinePageDao(),
         preferences = BrowserPreferences(application),
     )
 

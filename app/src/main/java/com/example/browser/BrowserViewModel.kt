@@ -14,6 +14,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AccentTheme
 import com.example.data.BookmarkEntity
 import com.example.data.BrowserDatabase
 import com.example.data.BrowserPreferences
@@ -21,6 +22,7 @@ import com.example.data.BrowserRepository
 import com.example.data.BrowserSettingsState
 import com.example.data.DownloadEntity
 import com.example.data.HistoryEntity
+import com.example.data.OfflinePageEntity
 import com.example.data.PinnedShortcutEntity
 import com.example.data.SearchEngine
 import com.example.data.TabSnapshotEntity
@@ -28,6 +30,7 @@ import com.example.data.ThemeMode
 import com.example.data.UrlUtils
 import com.example.security.AntiPhishingAnalyzer
 import com.example.security.HttpsEnforcer
+import com.example.security.OfflineArchiveHelper
 import com.example.security.PhishingAssessment
 import com.example.security.PinVerificationStatus
 import com.example.security.RuntimeSecurityAuditor
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.UUID
 
 data class BrowserTabState(
@@ -100,6 +104,8 @@ sealed interface BrowserOverlay {
     data object Bookmarks : BrowserOverlay
     data object History : BrowserOverlay
     data object Downloads : BrowserOverlay
+    data object OfflinePages : BrowserOverlay
+    data object MediaGrabber : BrowserOverlay
     data object Settings : BrowserOverlay
     data object ShieldInfo : BrowserOverlay
     data object MoreMenu : BrowserOverlay
@@ -110,6 +116,18 @@ sealed interface BrowserOverlay {
 
 sealed interface WebCommand {
     data class LoadUrl(val tabId: String, val url: String) : WebCommand
+    data class LoadOfflineArchive(
+        val tabId: String,
+        val filePath: String,
+        val originalUrl: String,
+        val title: String,
+    ) : WebCommand
+    data class SaveOfflineArchive(
+        val tabId: String,
+        val filePath: String,
+        val title: String,
+        val url: String,
+    ) : WebCommand
     data class ResetToBlank(val tabId: String) : WebCommand
     data class Reload(val tabId: String) : WebCommand
     data class Stop(val tabId: String) : WebCommand
@@ -121,6 +139,8 @@ sealed interface WebCommand {
     data class FindNext(val tabId: String, val forward: Boolean) : WebCommand
     data class ClearFind(val tabId: String) : WebCommand
     data class ExtractReaderMode(val tabId: String) : WebCommand
+    data class ExtractReadAloud(val tabId: String) : WebCommand
+    data class ExtractPageMedia(val tabId: String) : WebCommand
     data class ApplyWebTone(val tabId: String, val enabled: Boolean, val darknessLevel: Int) : WebCommand
     data class InjectCspHardening(val tabId: String) : WebCommand
     data class DestroyTab(val tabId: String) : WebCommand
@@ -148,11 +168,23 @@ data class BrowserUiState(
     val activeWarning: SecurityWarningState? = null,
     val runtimeSecuritySnapshot: RuntimeSecuritySnapshot? = null,
     val securityThreatsBlocked: Int = 0,
+    val detectedMediaByTab: Map<String, List<DetectedMediaItem>> = emptyMap(),
+    val isScanningMedia: Boolean = false,
+    val isAppLocked: Boolean = false,
+    val isPrivateLocked: Boolean = false,
 ) {
     val activeTab: BrowserTabState
         get() = tabs.firstOrNull { it.id == activeTabId }
             ?: tabs.firstOrNull()
             ?: BrowserTabState()
+
+    val activeTabMedia: List<DetectedMediaItem>
+        get() = detectedMediaByTab[activeTabId].orEmpty()
+
+    val needsBiometricUnlock: Boolean
+        get() = isAppLocked || (isPrivateLocked && (
+            activeTab.isPrivate || (overlay == BrowserOverlay.TabSwitcher && tabSwitcherPrivateFilter)
+        ))
 }
 
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
@@ -165,10 +197,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         migrationProgressDao = database.migrationProgressDao(),
         downloadDao = database.downloadDao(),
         pinnedShortcutDao = database.pinnedShortcutDao(),
+        offlinePageDao = database.offlinePageDao(),
         preferences = preferences,
     )
+    private val readAloudController = ReadAloudController(application)
 
     val settings: StateFlow<BrowserSettingsState> = repository.settings
+    val readAloudState: StateFlow<ReadAloudState> = readAloudController.state
     val bookmarks: StateFlow<List<BookmarkEntity>> = repository.bookmarks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val history: StateFlow<List<HistoryEntity>> = repository.history
@@ -177,10 +212,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val pinnedShortcuts: StateFlow<List<PinnedShortcutEntity>> = repository.pinnedShortcuts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val offlinePages: StateFlow<List<OfflinePageEntity>> = repository.offlinePages
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _uiState = MutableStateFlow(
         BrowserUiState(
             tabs = listOf(BrowserTabState(isDesktopMode = preferences.state.value.desktopModeDefault)),
+            isAppLocked = preferences.state.value.biometricAppLock,
+            isPrivateLocked = preferences.state.value.biometricPrivateLock,
         ),
     )
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
@@ -210,6 +249,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch { repository.seedDefaultShortcutsIfEmpty() }
         restoreStandardTabs()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        readAloudController.shutdown()
     }
 
     private fun detectWebViewRuntime(context: Context) {
@@ -879,6 +923,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { state ->
             state.copy(
                 urlInput = if (tabId == state.activeTabId && !state.isEditingUrl) url else state.urlInput,
+                detectedMediaByTab = state.detectedMediaByTab - tabId,
                 tabs = state.tabs.map { t ->
                     if (t.id == tabId) {
                         t.copy(
@@ -1266,5 +1311,272 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun notifyMessage(message: String) {
         _messages.tryEmit(message)
+    }
+
+    // -------------------------------------------------------------------------
+    // UI Customisation, Omnibox Tab Swipe, Google Lens, Read Aloud, Offline Pages,
+    // Biometric Lock, and Page Media Downloader
+    // -------------------------------------------------------------------------
+
+    fun setAccentTheme(theme: AccentTheme) = repository.setAccentTheme(theme)
+    fun setBottomAddressBar(enabled: Boolean) = repository.setBottomAddressBar(enabled)
+    fun setPullToRefreshEnabled(enabled: Boolean) = repository.setPullToRefreshEnabled(enabled)
+
+    fun setBiometricAppLock(enabled: Boolean) {
+        repository.setBiometricAppLock(enabled)
+        if (!enabled) {
+            _uiState.update { it.copy(isAppLocked = false) }
+        }
+    }
+
+    fun setBiometricPrivateLock(enabled: Boolean) {
+        repository.setBiometricPrivateLock(enabled)
+        if (!enabled) {
+            _uiState.update { it.copy(isPrivateLocked = false) }
+        }
+    }
+
+    fun onAppBackgrounded() {
+        val s = settings.value
+        if (s.biometricAppLock || s.biometricPrivateLock) {
+            _uiState.update {
+                it.copy(
+                    isAppLocked = s.biometricAppLock,
+                    isPrivateLocked = s.biometricPrivateLock,
+                )
+            }
+        }
+    }
+
+    fun unlockBiometric() {
+        _uiState.update { it.copy(isAppLocked = false, isPrivateLocked = false) }
+    }
+
+    fun switchRelativeTab(delta: Int) {
+        val current = _uiState.value
+        val active = current.activeTab
+        val sameModeTabs = current.tabs.filter { it.isPrivate == active.isPrivate }
+        if (sameModeTabs.size < 2) return
+        val idx = sameModeTabs.indexOfFirst { it.id == active.id }
+        if (idx < 0) return
+        val nextIdx = (idx + delta + sameModeTabs.size) % sameModeTabs.size
+        selectTab(sameModeTabs[nextIdx].id)
+    }
+
+    fun openGoogleLens(imageUrl: String? = null) {
+        _uiState.update { it.copy(overlay = BrowserOverlay.None, longPressTarget = null) }
+        if (!imageUrl.isNullOrBlank()) {
+            val encoded = Uri.encode(imageUrl)
+            openNewTab(
+                isPrivate = _uiState.value.activeTab.isPrivate,
+                initialUrl = "https://lens.google.com/uploadbyurl?url=$encoded",
+                selectImmediately = true,
+            )
+            _messages.tryEmit("Searching image with Google Lens")
+        } else {
+            navigateInput("https://lens.google.com/")
+        }
+    }
+
+    fun saveCurrentPageOffline() {
+        val tab = _uiState.value.activeTab
+        if (tab.isHomePage || tab.url.startsWith("file://", ignoreCase = true)) {
+            _messages.tryEmit("Open a webpage to save it offline")
+            return
+        }
+        val title = tab.title.ifBlank { UrlUtils.extractDomain(tab.url) }.ifBlank { "Offline Page" }
+        val targetFile = OfflineArchiveHelper.createArchiveFile(getApplication(), title)
+        _uiState.update { it.copy(overlay = BrowserOverlay.None) }
+        _commands.tryEmit(
+            WebCommand.SaveOfflineArchive(
+                tabId = tab.id,
+                filePath = targetFile.absolutePath,
+                title = title,
+                url = tab.url,
+            ),
+        )
+    }
+
+    fun onOfflineArchiveSaved(filePath: String?, title: String, url: String) {
+        if (filePath.isNullOrBlank()) {
+            _messages.tryEmit("Could not save this page offline")
+            return
+        }
+        val file = File(filePath)
+        if (!file.exists() || file.length() <= 0L) {
+            _messages.tryEmit("Offline archive was empty")
+            return
+        }
+        viewModelScope.launch {
+            repository.saveOfflinePage(
+                title = title,
+                url = url,
+                filePath = file.absolutePath,
+                sizeBytes = file.length(),
+            )
+            _messages.tryEmit("Saved offline page: $title")
+        }
+    }
+
+    fun openOfflinePage(page: OfflinePageEntity) {
+        val app = getApplication<Application>()
+        val file = File(page.filePath)
+        if (!file.exists() || !OfflineArchiveHelper.isTrustedOfflineArchive(app, file.absolutePath)) {
+            _messages.tryEmit("Offline archive file no longer exists")
+            return
+        }
+        val tabId = _uiState.value.activeTabId
+        val fileUrl = OfflineArchiveHelper.toFileUrl(file.absolutePath)
+        _uiState.update { state ->
+            state.copy(
+                overlay = BrowserOverlay.None,
+                activeWarning = null,
+                isEditingUrl = false,
+                urlInput = page.url,
+                tabs = state.tabs.map { t ->
+                    if (t.id == tabId) {
+                        t.copy(
+                            url = fileUrl,
+                            title = "${page.title} (Offline)",
+                            errorMessage = null,
+                            isLoading = true,
+                            progress = 20,
+                        )
+                    } else {
+                        t
+                    }
+                },
+            )
+        }
+        _commands.tryEmit(
+            WebCommand.LoadOfflineArchive(
+                tabId = tabId,
+                filePath = file.absolutePath,
+                originalUrl = page.url,
+                title = page.title,
+            ),
+        )
+    }
+
+    fun deleteOfflinePage(page: OfflinePageEntity) {
+        runCatching { File(page.filePath).delete() }
+        viewModelScope.launch {
+            repository.deleteOfflinePage(page.id)
+            _messages.tryEmit("Removed offline page")
+        }
+    }
+
+    fun clearOfflinePages() {
+        val pages = offlinePages.value
+        pages.forEach { page -> runCatching { File(page.filePath).delete() } }
+        viewModelScope.launch {
+            repository.clearOfflinePages()
+            _messages.tryEmit("Cleared all offline pages")
+        }
+    }
+
+    fun requestReadAloud() {
+        val tab = _uiState.value.activeTab
+        if (tab.isHomePage) {
+            _messages.tryEmit("Open a webpage to use Read Aloud")
+            return
+        }
+        _uiState.update { it.copy(overlay = BrowserOverlay.None) }
+        _commands.tryEmit(WebCommand.ExtractReadAloud(tab.id))
+    }
+
+    fun onReadAloudExtracted(title: String, paragraphs: List<String>) {
+        val tab = _uiState.value.activeTab
+        if (paragraphs.isEmpty()) {
+            _messages.tryEmit("No readable text found on this page")
+            return
+        }
+        readAloudController.start(
+            title = title.ifBlank { tab.title.ifBlank { UrlUtils.extractDomain(tab.url) } },
+            paragraphs = paragraphs,
+        )
+    }
+
+    fun startReadAloudFromReader() {
+        val article = _uiState.value.readerArticle ?: return
+        readAloudController.start(article.title, article.paragraphs)
+    }
+
+    fun toggleReadAloudPlayPause() = readAloudController.togglePlayPause()
+    fun readAloudNext() = readAloudController.next()
+    fun readAloudPrevious() = readAloudController.previous()
+    fun cycleReadAloudSpeed() = readAloudController.cycleSpeed()
+    fun stopReadAloud() = readAloudController.stop()
+
+    fun requestPageMediaScan() {
+        val tab = _uiState.value.activeTab
+        if (tab.isHomePage) {
+            _messages.tryEmit("Open a webpage to detect images & videos")
+            return
+        }
+        _uiState.update {
+            it.copy(
+                overlay = BrowserOverlay.MediaGrabber,
+                isScanningMedia = true,
+            )
+        }
+        _commands.tryEmit(WebCommand.ExtractPageMedia(tab.id))
+    }
+
+    fun onSniffedMedia(tabId: String, item: DetectedMediaItem) {
+        _uiState.update { state ->
+            val existing = state.detectedMediaByTab[tabId].orEmpty()
+            if (existing.any { it.url == item.url } || existing.size >= 160) return@update state
+            state.copy(
+                detectedMediaByTab = state.detectedMediaByTab + (tabId to (listOf(item) + existing)),
+            )
+        }
+    }
+
+    fun onPageMediaExtracted(tabId: String, items: List<DetectedMediaItem>) {
+        _uiState.update { state ->
+            val existing = state.detectedMediaByTab[tabId].orEmpty()
+            val merged = (existing + items)
+                .distinctBy { it.url }
+                .sortedBy {
+                    when (it.kind) {
+                        MediaKind.VIDEO -> 0
+                        MediaKind.AUDIO -> 1
+                        MediaKind.IMAGE -> 2
+                    }
+                }
+                .take(160)
+            state.copy(
+                isScanningMedia = false,
+                detectedMediaByTab = state.detectedMediaByTab + (tabId to merged),
+            )
+        }
+    }
+
+    fun downloadMediaItem(item: DetectedMediaItem, bypassPrompt: Boolean = false) {
+        requestDownload(
+            url = item.url,
+            mimeType = item.mimeType,
+            bypassPrompt = bypassPrompt,
+        )
+    }
+
+    fun downloadAllImages(items: List<DetectedMediaItem>) {
+        val images = items.filter { it.kind == MediaKind.IMAGE }.take(25)
+        if (images.isEmpty()) {
+            _messages.tryEmit("No downloadable images detected")
+            return
+        }
+        images.forEach { img ->
+            executeDownload(
+                url = HttpsEnforcer.enforce(img.url, settings.value.httpsOnlyMode).targetUrl,
+                fileName = img.fileName,
+                userAgent = "",
+                mimeType = img.mimeType,
+                contentLength = -1L,
+                wifiOnly = settings.value.wifiOnlyDownloads,
+            )
+        }
+        _messages.tryEmit("Queued ${images.size} images for download")
     }
 }

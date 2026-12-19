@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,11 +29,13 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CenterFocusWeak
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Science
@@ -66,6 +69,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -89,6 +93,10 @@ fun OxideTopBar(
     onCancelEditing: () -> Unit,
     onShieldClick: () -> Unit,
     onReloadOrStop: () -> Unit,
+    onVoiceSearch: () -> Unit,
+    onGoogleLens: () -> Unit,
+    onSwipeTab: (delta: Int) -> Unit,
+    isBottomBarMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -107,9 +115,9 @@ fun OxideTopBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
+        tonalElevation = if (isBottomBarMode) 3.dp else 1.dp,
     ) {
-        Column(modifier = Modifier.statusBarsPadding()) {
+        Column(modifier = if (isBottomBarMode) Modifier else Modifier.statusBarsPadding()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -167,11 +175,28 @@ fun OxideTopBar(
                     }
                 }
 
-                // Material 3 SearchBar-style pill Omnibox
+                // Material 3 SearchBar-style pill Omnibox (supports swipe left/right to switch tabs)
                 Surface(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .pointerInput(isEditingUrl) {
+                            if (!isEditingUrl) {
+                                var totalDrag = 0f
+                                detectHorizontalDragGestures(
+                                    onDragStart = { totalDrag = 0f },
+                                    onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                                    onDragEnd = {
+                                        if (totalDrag > 90f) {
+                                            onSwipeTab(-1)
+                                        } else if (totalDrag < -90f) {
+                                            onSwipeTab(1)
+                                        }
+                                        totalDrag = 0f
+                                    },
+                                )
+                            }
+                        }
                         .testTag("omnibox_container"),
                     shape = CircleShape,
                     color = if (isEditingUrl) {
@@ -301,7 +326,28 @@ fun OxideTopBar(
                                     )
                                 }
                             } else {
-                                Spacer(Modifier.width(12.dp))
+                                IconButton(
+                                    onClick = onVoiceSearch,
+                                    modifier = Modifier.testTag("omnibox_voice_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mic,
+                                        contentDescription = "Voice search",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onGoogleLens,
+                                    modifier = Modifier.testTag("omnibox_lens_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CenterFocusWeak,
+                                        contentDescription = "Google Lens",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
                         }
                     }

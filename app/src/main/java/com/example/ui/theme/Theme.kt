@@ -3,6 +3,7 @@ package com.example.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -10,8 +11,10 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.data.AccentTheme
 
 private val OxideM3LightScheme = lightColorScheme(
     primary = M3PrimaryLight,
@@ -117,21 +120,110 @@ val OxideShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
+private fun applyAccentLight(base: ColorScheme, accent: AccentTheme): ColorScheme = when (accent) {
+    AccentTheme.DYNAMIC, AccentTheme.OCEAN -> base
+    AccentTheme.COPPER -> base.copy(
+        primary = Color(0xFF9C411C),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFFFDBCE),
+        onPrimaryContainer = Color(0xFF370E00),
+        secondary = Color(0xFF77574B),
+        secondaryContainer = Color(0xFFFFDBCE),
+        onSecondaryContainer = Color(0xFF2C160C),
+    )
+    AccentTheme.EMERALD -> base.copy(
+        primary = Color(0xFF0E6E46),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFA2F4C4),
+        onPrimaryContainer = Color(0xFF002112),
+        secondary = Color(0xFF4E6356),
+        secondaryContainer = Color(0xFFD0E8D7),
+        onSecondaryContainer = Color(0xFF0B1F15),
+    )
+    AccentTheme.AMETHYST -> base.copy(
+        primary = Color(0xFF6750A4),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFEADDFF),
+        onPrimaryContainer = Color(0xFF21005D),
+        secondary = Color(0xFF625B71),
+        secondaryContainer = Color(0xFFE8DEF8),
+        onSecondaryContainer = Color(0xFF1D192B),
+    )
+    AccentTheme.CRIMSON -> base.copy(
+        primary = Color(0xFFBA1A3A),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFFFD9DD),
+        onPrimaryContainer = Color(0xFF40000F),
+        secondary = Color(0xFF76565A),
+        secondaryContainer = Color(0xFFFFD9DD),
+        onSecondaryContainer = Color(0xFF2C1518),
+    )
+}
+
+private fun applyAccentDark(base: ColorScheme, accent: AccentTheme): ColorScheme = when (accent) {
+    AccentTheme.DYNAMIC, AccentTheme.OCEAN -> base
+    AccentTheme.COPPER -> base.copy(
+        primary = Color(0xFFFFB599),
+        onPrimary = Color(0xFF5B1B00),
+        primaryContainer = Color(0xFF7D2D0A),
+        onPrimaryContainer = Color(0xFFFFDBCE),
+        secondary = Color(0xFFE7BDB0),
+        secondaryContainer = Color(0xFF5D4035),
+        onSecondaryContainer = Color(0xFFFFDBCE),
+    )
+    AccentTheme.EMERALD -> base.copy(
+        primary = Color(0xFF86D8A9),
+        onPrimary = Color(0xFF003921),
+        primaryContainer = Color(0xFF005232),
+        onPrimaryContainer = Color(0xFFA2F4C4),
+        secondary = Color(0xFFB5CCBC),
+        secondaryContainer = Color(0xFF374B3F),
+        onSecondaryContainer = Color(0xFFD0E8D7),
+    )
+    AccentTheme.AMETHYST -> base.copy(
+        primary = Color(0xFFD0BCFF),
+        onPrimary = Color(0xFF381E72),
+        primaryContainer = Color(0xFF4F378B),
+        onPrimaryContainer = Color(0xFFEADDFF),
+        secondary = Color(0xFFCCC2DC),
+        secondaryContainer = Color(0xFF4A4458),
+        onSecondaryContainer = Color(0xFFE8DEF8),
+    )
+    AccentTheme.CRIMSON -> base.copy(
+        primary = Color(0xFFFFB2BB),
+        onPrimary = Color(0xFF67001D),
+        primaryContainer = Color(0xFF92002C),
+        onPrimaryContainer = Color(0xFFFFD9DD),
+        secondary = Color(0xFFE5BDC1),
+        secondaryContainer = Color(0xFF5C3F43),
+        onSecondaryContainer = Color(0xFFFFD9DD),
+    )
+}
+
+fun accentPreviewColor(accent: AccentTheme): Color = when (accent) {
+    AccentTheme.DYNAMIC -> Color(0xFF0B57D0)
+    AccentTheme.COPPER -> Color(0xFF9C411C)
+    AccentTheme.OCEAN -> Color(0xFF00639B)
+    AccentTheme.EMERALD -> Color(0xFF0E6E46)
+    AccentTheme.AMETHYST -> Color(0xFF6750A4)
+    AccentTheme.CRIMSON -> Color(0xFFBA1A3A)
+}
+
 @Composable
 fun OxideTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    accentTheme: AccentTheme = AccentTheme.DYNAMIC,
     isPrivate: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
         isPrivate -> OxideM3PrivateScheme
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        accentTheme == AccentTheme.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> OxideM3DarkScheme
-        else -> OxideM3LightScheme
+        darkTheme -> applyAccentDark(OxideM3DarkScheme, accentTheme)
+        else -> applyAccentLight(OxideM3LightScheme, accentTheme)
     }
 
     MaterialTheme(

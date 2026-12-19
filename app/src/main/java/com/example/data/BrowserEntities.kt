@@ -64,6 +64,20 @@ data class PinnedShortcutEntity(
     val orderIndex: Int = 0,
 )
 
+@Entity(
+    tableName = "offline_pages",
+    indices = [Index(value = ["url"], unique = true)],
+)
+data class OfflinePageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val url: String,
+    val domain: String,
+    val filePath: String,
+    val sizeBytes: Long = 0L,
+    val savedAt: Long = System.currentTimeMillis(),
+)
+
 enum class SearchEngine(
     val displayName: String,
     val queryPrefix: String,
@@ -79,6 +93,15 @@ enum class ThemeMode(val displayName: String) {
     SYSTEM("System"),
     LIGHT("Light"),
     DARK("Dark"),
+}
+
+enum class AccentTheme(val displayName: String, val swatchArgb: Long) {
+    DYNAMIC("Dynamic", 0xFF6750A4),
+    COPPER("Copper", 0xFF9C4221),
+    OCEAN("Ocean", 0xFF0B57D0),
+    EMERALD("Emerald", 0xFF146C2E),
+    AMETHYST("Amethyst", 0xFF6E41C0),
+    CRIMSON("Crimson", 0xFFB3261E),
 }
 
 val DefaultPinnedShortcuts = listOf(

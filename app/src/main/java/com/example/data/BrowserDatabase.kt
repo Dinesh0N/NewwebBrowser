@@ -13,8 +13,9 @@ import androidx.room.RoomDatabase
         MigrationStepProgressEntity::class,
         DownloadEntity::class,
         PinnedShortcutEntity::class,
+        OfflinePageEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class BrowserDatabase : RoomDatabase() {
@@ -24,6 +25,7 @@ abstract class BrowserDatabase : RoomDatabase() {
     abstract fun migrationProgressDao(): MigrationProgressDao
     abstract fun downloadDao(): DownloadDao
     abstract fun pinnedShortcutDao(): PinnedShortcutDao
+    abstract fun offlinePageDao(): OfflinePageDao
 
     companion object {
         @Volatile

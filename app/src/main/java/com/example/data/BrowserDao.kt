@@ -92,3 +92,19 @@ interface PinnedShortcutDao {
     @Query("DELETE FROM pinned_shortcuts WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
+
+@Dao
+interface OfflinePageDao {
+    @Query("SELECT * FROM offline_pages ORDER BY savedAt DESC")
+    fun observeAll(): Flow<List<OfflinePageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(page: OfflinePageEntity)
+
+    @Query("DELETE FROM offline_pages WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM offline_pages")
+    suspend fun clearAll()
+}
+

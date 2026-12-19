@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -470,11 +469,25 @@ fun SecurityCenterScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    AssistChip(
-                                        onClick = {},
-                                        enabled = false,
-                                        label = { Text(if (entry.isDangerous) "Runtime" else "Minimal") },
-                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (entry.isDangerous) {
+                                            MaterialTheme.colorScheme.errorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        },
+                                    ) {
+                                        Text(
+                                            text = if (entry.isDangerous) "Runtime" else "Minimal",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (entry.isDangerous) {
+                                                MaterialTheme.colorScheme.onErrorContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            },
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

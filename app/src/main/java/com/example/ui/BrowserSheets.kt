@@ -36,22 +36,29 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CenterFocusWeak
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material.icons.rounded.PermMedia
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wifi
@@ -99,10 +106,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.browser.BrowserTabState
+import com.example.data.AccentTheme
 import com.example.data.BrowserSettingsState
 import com.example.data.SearchEngine
 import com.example.data.ThemeMode
 import com.example.data.UrlUtils
+import com.example.ui.theme.accentPreviewColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -127,6 +136,11 @@ fun MoreMenuBottomSheet(
     onOpenBookmarks: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenOfflinePages: () -> Unit,
+    onSavePageOffline: () -> Unit,
+    onOpenMediaGrabber: () -> Unit,
+    onReadAloud: () -> Unit,
+    onGoogleLens: () -> Unit,
     onOpenReaderMode: () -> Unit,
     onFindInPage: () -> Unit,
     onToggleDesktopSite: () -> Unit,
@@ -204,6 +218,39 @@ fun MoreMenuBottomSheet(
                     label = "Downloads",
                     onClick = onOpenDownloads,
                     modifier = Modifier.testTag("menu_open_downloads"),
+                )
+                MenuRow(
+                    icon = Icons.Rounded.PermMedia,
+                    label = "Download page media (Videos & Images)",
+                    enabled = !activeTab.isHomePage,
+                    onClick = onOpenMediaGrabber,
+                    modifier = Modifier.testTag("menu_media_grabber"),
+                )
+                MenuRow(
+                    icon = Icons.Rounded.OfflinePin,
+                    label = "Save page for offline",
+                    enabled = !activeTab.isHomePage,
+                    onClick = onSavePageOffline,
+                    modifier = Modifier.testTag("menu_save_offline"),
+                )
+                MenuRow(
+                    icon = Icons.Rounded.OfflinePin,
+                    label = "Offline pages",
+                    onClick = onOpenOfflinePages,
+                    modifier = Modifier.testTag("menu_open_offline_pages"),
+                )
+                MenuRow(
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    label = "Read Aloud",
+                    enabled = !activeTab.isHomePage,
+                    onClick = onReadAloud,
+                    modifier = Modifier.testTag("menu_read_aloud"),
+                )
+                MenuRow(
+                    icon = Icons.Rounded.CenterFocusWeak,
+                    label = "Google Lens",
+                    onClick = onGoogleLens,
+                    modifier = Modifier.testTag("menu_google_lens"),
                 )
                 MenuRow(
                     icon = Icons.AutoMirrored.Rounded.ChromeReaderMode,
@@ -645,6 +692,11 @@ fun SettingsScreen(
     webViewPackage: String,
     onSearchEngineChange: (SearchEngine) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
+    onAccentThemeChange: (AccentTheme) -> Unit,
+    onBottomAddressBarChange: (Boolean) -> Unit,
+    onPullToRefreshChange: (Boolean) -> Unit,
+    onBiometricAppLockChange: (Boolean) -> Unit,
+    onBiometricPrivateLockChange: (Boolean) -> Unit,
     onShieldChange: (Boolean) -> Unit,
     onTurboLiteChange: (Boolean) -> Unit,
     onForceDarkWebChange: (Boolean) -> Unit,
@@ -733,6 +785,86 @@ fun SettingsScreen(
                                 Text(mode.displayName)
                             }
                         }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Accent Theme",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AccentTheme.entries.chunked(3).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                rowItems.forEach { accent ->
+                                    val selected = settings.accentTheme == accent
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { onAccentThemeChange(accent) },
+                                        leadingIcon = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clip(CircleShape)
+                                                    .background(accentPreviewColor(accent)),
+                                            )
+                                        },
+                                        label = { Text(accent.displayName, maxLines = 1) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("accent_${accent.name.lowercase()}"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        ToggleListItem(
+                            icon = Icons.Rounded.VerticalAlignBottom,
+                            title = "Bottom address bar",
+                            subtitle = "Place the omnibox at the bottom for easy one-handed reach; swipe bar to switch tabs",
+                            checked = settings.bottomAddressBar,
+                            onCheckedChange = onBottomAddressBarChange,
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Rounded.Refresh,
+                            title = "Pull to refresh",
+                            subtitle = "Pull down at the top of a webpage to reload it",
+                            checked = settings.pullToRefreshEnabled,
+                            onCheckedChange = onPullToRefreshChange,
+                        )
+                    }
+                }
+            }
+
+            item {
+                SectionBlock(title = "Biometric Lock & Privacy Guard") {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        ToggleListItem(
+                            icon = Icons.Rounded.Fingerprint,
+                            title = "Biometric app lock",
+                            subtitle = "Require fingerprint, face unlock, or device PIN when opening Oxide",
+                            checked = settings.biometricAppLock,
+                            onCheckedChange = onBiometricAppLockChange,
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Rounded.Lock,
+                            title = "Lock Private tabs",
+                            subtitle = "Protect Incognito / Private tabs with biometrics after leaving Oxide",
+                            checked = settings.biometricPrivateLock,
+                            onCheckedChange = onBiometricPrivateLockChange,
+                        )
                     }
                 }
             }

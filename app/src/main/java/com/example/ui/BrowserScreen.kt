@@ -1,16 +1,20 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.speech.RecognizerIntent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,8 +30,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.WifiOff
@@ -44,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,7 +83,9 @@ fun BrowserScreen(
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    val offlinePages by viewModel.offlinePages.collectAsStateWithLifecycle()
     val pinnedShortcuts by viewModel.pinnedShortcuts.collectAsStateWithLifecycle()
+    val readAloudState by viewModel.readAloudState.collectAsStateWithLifecycle()
     val completedSteps by workbenchViewModel.completedStepIds.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -89,6 +98,30 @@ fun BrowserScreen(
     var fullscreenView by remember { mutableStateOf<View?>(null) }
     var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var jsDialog by remember { mutableStateOf<JsDialogState?>(null) }
+    var pullToRefreshProgress by remember { mutableFloatStateOf(0f) }
+
+    val voiceSearchLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                viewModel.navigateInput(spoken)
+            }
+        }
+    }
+
+    fun launchVoiceSearch() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to search in Oxide")
+        }
+        runCatching { voiceSearchLauncher.launch(intent) }
+            .onFailure { viewModel.notifyMessage("Voice recognition is not available on this device") }
+    }
 
     LaunchedEffect(viewModel.messages) {
         viewModel.messages.collect { msg ->
@@ -171,23 +204,32 @@ fun BrowserScreen(
                     )
                 }
 
+                val useBottomAddressBar = settings.bottomAddressBar && !isExpanded
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .then(if (useBottomAddressBar) Modifier.statusBarsPadding() else Modifier),
                 ) {
-                    OxideTopBar(
-                        activeTab = activeTab,
-                        isEditingUrl = uiState.isEditingUrl,
-                        urlInput = uiState.urlInput,
-                        shieldEnabled = settings.shieldEnabled,
-                        onStartEditing = viewModel::startEditingUrl,
-                        onUrlInputChange = viewModel::updateUrlInput,
-                        onSubmitUrl = viewModel::navigateInput,
-                        onCancelEditing = viewModel::cancelEditingUrl,
-                        onShieldClick = { viewModel.openOverlay(BrowserOverlay.ShieldInfo) },
-                        onReloadOrStop = viewModel::reloadOrStop,
-                    )
+                    if (!useBottomAddressBar) {
+                        OxideTopBar(
+                            activeTab = activeTab,
+                            isEditingUrl = uiState.isEditingUrl,
+                            urlInput = uiState.urlInput,
+                            shieldEnabled = settings.shieldEnabled,
+                            onStartEditing = viewModel::startEditingUrl,
+                            onUrlInputChange = viewModel::updateUrlInput,
+                            onSubmitUrl = viewModel::navigateInput,
+                            onCancelEditing = viewModel::cancelEditingUrl,
+                            onShieldClick = { viewModel.openOverlay(BrowserOverlay.ShieldInfo) },
+                            onReloadOrStop = viewModel::reloadOrStop,
+                            onVoiceSearch = ::launchVoiceSearch,
+                            onGoogleLens = { viewModel.openGoogleLens() },
+                            onSwipeTab = viewModel::switchRelativeTab,
+                            isBottomBarMode = false,
+                        )
+                    }
 
                     AnimatedFindBarVisibility(
                         visible = uiState.isFindBarVisible && !activeTab.isHomePage,
@@ -225,6 +267,11 @@ fun BrowserScreen(
                             },
                             onLongPressLink = viewModel::showLongPressMenu,
                             onReaderExtracted = viewModel::onReaderContentExtracted,
+                            onReadAloudExtracted = viewModel::onReadAloudExtracted,
+                            onOfflineArchiveSaved = viewModel::onOfflineArchiveSaved,
+                            onSniffedMedia = viewModel::onSniffedMedia,
+                            onPageMediaExtracted = viewModel::onPageMediaExtracted,
+                            onPullToRefreshProgress = { progress -> pullToRefreshProgress = progress },
                             onEnterFullscreen = { view, cb ->
                                 fullscreenView = view
                                 fullscreenCallback = cb
@@ -249,18 +296,22 @@ fun BrowserScreen(
                                 totalBlockedRequests = settings.totalBlockedRequests,
                                 averageLoadTimeMs = uiState.averageLoadTimeMs,
                                 downloadCount = downloads.size,
+                                offlinePageCount = offlinePages.size,
                                 webViewVersion = uiState.webViewVersion,
                                 pinnedShortcuts = pinnedShortcuts,
                                 recentBookmarks = bookmarks,
                                 migrationCompletedSteps = completedSteps.size,
                                 migrationTotalSteps = MigrationCatalog.totalStepCount,
                                 onFocusSearch = viewModel::startEditingUrl,
+                                onVoiceSearch = ::launchVoiceSearch,
+                                onGoogleLens = { viewModel.openGoogleLens() },
                                 onNewPrivateTab = { viewModel.openNewTab(isPrivate = true) },
                                 onOpenUrl = { url -> viewModel.navigateInput(url) },
                                 onAddShortcut = viewModel::addPinnedShortcut,
                                 onDeleteShortcut = viewModel::deletePinnedShortcut,
                                 onOpenBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
                                 onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
+                                onOpenOfflinePages = { viewModel.openOverlay(BrowserOverlay.OfflinePages) },
                                 onToggleTurboLite = { viewModel.setTurboLiteMode(!settings.turboLiteMode) },
                                 onOpenWorkbench = { viewModel.openOverlay(BrowserOverlay.Workbench) },
                                 modifier = Modifier.fillMaxSize(),
@@ -270,6 +321,14 @@ fun BrowserScreen(
                                 message = activeTab.errorMessage,
                                 url = activeTab.url,
                                 onRetry = viewModel::reloadOrStop,
+                            )
+                        }
+
+                        // Pull-to-refresh floating indicator
+                        if (!activeTab.isHomePage && pullToRefreshProgress > 0.05f) {
+                            PullToRefreshPillIndicator(
+                                progress = pullToRefreshProgress,
+                                modifier = Modifier.align(Alignment.TopCenter),
                             )
                         }
 
@@ -292,6 +351,37 @@ fun BrowserScreen(
                                 onSubmitUrl = viewModel::navigateInput,
                             )
                         }
+
+                        // Read Aloud floating mini-player
+                        ReadAloudMiniPlayer(
+                            state = readAloudState,
+                            onTogglePlayPause = viewModel::toggleReadAloudPlayPause,
+                            onPrevious = viewModel::readAloudPrevious,
+                            onNext = viewModel::readAloudNext,
+                            onCycleSpeed = viewModel::cycleReadAloudSpeed,
+                            onClose = viewModel::stopReadAloud,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+
+                    if (useBottomAddressBar) {
+                        OxideTopBar(
+                            activeTab = activeTab,
+                            isEditingUrl = uiState.isEditingUrl,
+                            urlInput = uiState.urlInput,
+                            shieldEnabled = settings.shieldEnabled,
+                            onStartEditing = viewModel::startEditingUrl,
+                            onUrlInputChange = viewModel::updateUrlInput,
+                            onSubmitUrl = viewModel::navigateInput,
+                            onCancelEditing = viewModel::cancelEditingUrl,
+                            onShieldClick = { viewModel.openOverlay(BrowserOverlay.ShieldInfo) },
+                            onReloadOrStop = viewModel::reloadOrStop,
+                            onVoiceSearch = ::launchVoiceSearch,
+                            onGoogleLens = { viewModel.openGoogleLens() },
+                            onSwipeTab = viewModel::switchRelativeTab,
+                            isBottomBarMode = true,
+                            modifier = if (uiState.isEditingUrl) Modifier.imePadding() else Modifier,
+                        )
                     }
                 }
             }
@@ -367,6 +457,46 @@ fun BrowserScreen(
         }
 
         AnimatedVisibility(
+            visible = uiState.overlay == BrowserOverlay.OfflinePages,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            OfflinePagesScreen(
+                pages = offlinePages,
+                canSaveCurrentPage = !activeTab.isHomePage && !activeTab.url.startsWith("file://", ignoreCase = true),
+                onSaveCurrentPage = viewModel::saveCurrentPageOffline,
+                onOpenPage = viewModel::openOfflinePage,
+                onDeletePage = viewModel::deleteOfflinePage,
+                onClearAll = viewModel::clearOfflinePages,
+                onDismiss = viewModel::closeOverlay,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = uiState.overlay == BrowserOverlay.MediaGrabber,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            PageMediaGrabberScreen(
+                pageTitle = activeTab.title,
+                items = uiState.activeTabMedia,
+                isScanning = uiState.isScanningMedia,
+                onRescan = viewModel::requestPageMediaScan,
+                onDownloadItem = { item -> viewModel.downloadMediaItem(item) },
+                onDownloadAllImages = viewModel::downloadAllImages,
+                onCopyUrl = { url ->
+                    copyToClipboard(context, url)
+                    viewModel.notifyMessage(context.getString(R.string.msg_link_copied))
+                },
+                onOpenInTab = { url ->
+                    viewModel.closeOverlay()
+                    viewModel.openNewTab(isPrivate = activeTab.isPrivate, initialUrl = url, selectImmediately = true)
+                },
+                onDismiss = viewModel::closeOverlay,
+            )
+        }
+
+        AnimatedVisibility(
             visible = uiState.overlay == BrowserOverlay.ReaderMode && uiState.readerArticle != null,
             enter = fadeIn(),
             exit = fadeOut(),
@@ -374,6 +504,10 @@ fun BrowserScreen(
             uiState.readerArticle?.let { article ->
                 ReaderModeScreen(
                     article = article,
+                    onReadAloud = {
+                        viewModel.startReadAloudFromReader()
+                        viewModel.closeOverlay()
+                    },
                     onDismiss = viewModel::closeOverlay,
                 )
             }
@@ -390,6 +524,11 @@ fun BrowserScreen(
                 webViewPackage = uiState.webViewPackage,
                 onSearchEngineChange = viewModel::setSearchEngine,
                 onThemeModeChange = viewModel::setThemeMode,
+                onAccentThemeChange = viewModel::setAccentTheme,
+                onBottomAddressBarChange = viewModel::setBottomAddressBar,
+                onPullToRefreshChange = viewModel::setPullToRefreshEnabled,
+                onBiometricAppLockChange = viewModel::setBiometricAppLock,
+                onBiometricPrivateLockChange = viewModel::setBiometricPrivateLock,
                 onShieldChange = viewModel::setShieldEnabled,
                 onTurboLiteChange = viewModel::setTurboLiteMode,
                 onForceDarkWebChange = viewModel::setForceDarkWeb,
@@ -481,6 +620,11 @@ fun BrowserScreen(
                 onOpenBookmarks = { viewModel.openOverlay(BrowserOverlay.Bookmarks) },
                 onOpenHistory = { viewModel.openOverlay(BrowserOverlay.History) },
                 onOpenDownloads = { viewModel.openOverlay(BrowserOverlay.Downloads) },
+                onOpenOfflinePages = { viewModel.openOverlay(BrowserOverlay.OfflinePages) },
+                onSavePageOffline = viewModel::saveCurrentPageOffline,
+                onOpenMediaGrabber = viewModel::requestPageMediaScan,
+                onReadAloud = viewModel::requestReadAloud,
+                onGoogleLens = { viewModel.openGoogleLens() },
                 onOpenReaderMode = viewModel::requestReaderMode,
                 onFindInPage = viewModel::showFindBar,
                 onToggleDesktopSite = viewModel::toggleDesktopMode,
@@ -549,6 +693,9 @@ fun BrowserScreen(
                     viewModel.dismissLongPressMenu()
                     viewModel.requestDownload(url = target.url)
                 },
+                onSearchWithLens = {
+                    viewModel.openGoogleLens(imageUrl = target.url)
+                },
             )
         }
 
@@ -615,6 +762,26 @@ fun BrowserScreen(
                             },
                         ) {
                             Text("Cancel")
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+
+        // Biometric Lock overlay (App Lock or Private Tabs Lock)
+        if (uiState.needsBiometricUnlock) {
+            BiometricLockOverlay(
+                isPrivateLockOnly = !uiState.isAppLocked && uiState.isPrivateLocked,
+                onUnlocked = viewModel::unlockBiometric,
+                onSwitchToNormalTabs = if (!uiState.isAppLocked) {
+                    {
+                        val normalTab = uiState.tabs.firstOrNull { !it.isPrivate }
+                        if (normalTab != null) {
+                            viewModel.selectTab(normalTab.id)
+                        } else {
+                            viewModel.openNewTab(isPrivate = false)
                         }
                     }
                 } else {

@@ -12,6 +12,11 @@ import java.util.Locale
 data class BrowserSettingsState(
     val searchEngine: SearchEngine = SearchEngine.GOOGLE,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val accentTheme: AccentTheme = AccentTheme.DYNAMIC,
+    val bottomAddressBar: Boolean = false,
+    val pullToRefreshEnabled: Boolean = true,
+    val biometricAppLock: Boolean = false,
+    val biometricPrivateLock: Boolean = false,
     val shieldEnabled: Boolean = true,
     val turboLiteMode: Boolean = false,
     val forceDarkWeb: Boolean = false,
@@ -39,11 +44,18 @@ class BrowserPreferences(context: Context) {
     private fun readState(): BrowserSettingsState {
         val engineName = prefs.getString(KEY_SEARCH_ENGINE, SearchEngine.GOOGLE.name)
         val themeName = prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)
+        val accentName = prefs.getString(KEY_ACCENT_THEME, AccentTheme.DYNAMIC.name)
         return BrowserSettingsState(
             searchEngine = SearchEngine.entries.firstOrNull { it.name == engineName }
                 ?: SearchEngine.GOOGLE,
             themeMode = ThemeMode.entries.firstOrNull { it.name == themeName }
                 ?: ThemeMode.SYSTEM,
+            accentTheme = AccentTheme.entries.firstOrNull { it.name == accentName }
+                ?: AccentTheme.DYNAMIC,
+            bottomAddressBar = prefs.getBoolean(KEY_BOTTOM_ADDRESS_BAR, false),
+            pullToRefreshEnabled = prefs.getBoolean(KEY_PULL_TO_REFRESH, true),
+            biometricAppLock = prefs.getBoolean(KEY_BIOMETRIC_APP_LOCK, false),
+            biometricPrivateLock = prefs.getBoolean(KEY_BIOMETRIC_PRIVATE_LOCK, false),
             shieldEnabled = prefs.getBoolean(KEY_SHIELD_ENABLED, true),
             turboLiteMode = prefs.getBoolean(KEY_TURBO_LITE, false),
             forceDarkWeb = prefs.getBoolean(KEY_FORCE_DARK_WEB, false),
@@ -71,6 +83,31 @@ class BrowserPreferences(context: Context) {
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit { putString(KEY_THEME_MODE, mode.name) }
         _state.value = _state.value.copy(themeMode = mode)
+    }
+
+    fun setAccentTheme(accent: AccentTheme) {
+        prefs.edit { putString(KEY_ACCENT_THEME, accent.name) }
+        _state.value = _state.value.copy(accentTheme = accent)
+    }
+
+    fun setBottomAddressBar(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_BOTTOM_ADDRESS_BAR, enabled) }
+        _state.value = _state.value.copy(bottomAddressBar = enabled)
+    }
+
+    fun setPullToRefreshEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_PULL_TO_REFRESH, enabled) }
+        _state.value = _state.value.copy(pullToRefreshEnabled = enabled)
+    }
+
+    fun setBiometricAppLock(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_BIOMETRIC_APP_LOCK, enabled) }
+        _state.value = _state.value.copy(biometricAppLock = enabled)
+    }
+
+    fun setBiometricPrivateLock(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_BIOMETRIC_PRIVATE_LOCK, enabled) }
+        _state.value = _state.value.copy(biometricPrivateLock = enabled)
     }
 
     fun setShieldEnabled(enabled: Boolean) {
@@ -233,5 +270,10 @@ class BrowserPreferences(context: Context) {
         private const val KEY_WEB_DARKNESS_LEVEL = "web_darkness_level"
         private const val KEY_ASK_BEFORE_DOWNLOAD = "ask_before_download"
         private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
+        private const val KEY_ACCENT_THEME = "accent_theme"
+        private const val KEY_BOTTOM_ADDRESS_BAR = "bottom_address_bar"
+        private const val KEY_PULL_TO_REFRESH = "pull_to_refresh"
+        private const val KEY_BIOMETRIC_APP_LOCK = "biometric_app_lock"
+        private const val KEY_BIOMETRIC_PRIVATE_LOCK = "biometric_private_lock"
     }
 }
