@@ -9,8 +9,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/engines.test.js",
-    "build:appimage": "electron-builder --linux AppImage --x64",
-    "build:appimage:arm64": "electron-builder --linux AppImage --arm64"
+    "build:appimage": "node scripts/build-modern-appimage.mjs x64",
+    "build:appimage:arm64": "node scripts/build-modern-appimage.mjs arm64"
   },
   "devDependencies": {
     "electron": "^35.1.5",

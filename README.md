@@ -44,15 +44,15 @@ Oxide v2.0 is a fast, security-hardened Material 3 web browser available for **A
 ```
 The prebuilt Android APK is included directly at [`releases/oxide-browser-v2.0.apk`](releases/oxide-browser-v2.0.apk).
 
-### Linux Desktop AppImage (`x86_64` / `arm64`)
+### Linux Desktop AppImage (`x86_64` / `arm64`, Universal Static FUSE3)
 ```bash
 # Run Linux engine unit tests
 cd linux && npm test
 
-# Build portable Linux x86_64 AppImage (or pass 'arm64')
+# Build portable Linux x86_64 AppImage (no libfuse2 required, Ubuntu 24.04+ AppArmor ready)
 ./linux/build-appimage.sh
 ```
-The prebuilt Linux x86_64 AppImage is included directly at [`releases/Oxide-Browser-2.0.0-x86_64.AppImage`](releases/Oxide-Browser-2.0.0-x86_64.AppImage) (+ `.sha256` checksum).
+The prebuilt universal Linux x86_64 AppImage is included directly at [`releases/Oxide-Browser-2.0.0-x86_64.AppImage`](releases/Oxide-Browser-2.0.0-x86_64.AppImage) (statically linked FUSE3 `type2-runtime`, works on Ubuntu 22.04/24.04+, Debian 12+, Fedora 40+, Arch, Mint 22, and SteamOS without `libfuse2`).
 
 ### Automated GitHub Releases (APK + AppImage)
-When pushed to GitHub, the included GitHub Actions workflow (`.github/workflows/build-apk.yml`) automatically runs all Android and Linux tests and publishes **both** `oxide-browser-v2.0.apk` and `Oxide-Browser-2.0.0-x86_64.AppImage` (with `.sha256` checksums) to your repository's **Releases** page (`v2.0-latest`).
+When pushed to GitHub, the included GitHub Actions workflow (`.github/workflows/build-apk.yml`) automatically runs all Android and Linux tests and publishes **both** `oxide-browser-v2.0.apk` and `Oxide-Browser-2.0.0-x86_64.AppImage` directly to your repository's **Releases** page (`v2.0-latest`).

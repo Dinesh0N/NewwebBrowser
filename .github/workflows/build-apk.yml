@@ -48,25 +48,23 @@ jobs:
       - name: Build final APK
         run: ./gradlew :app:exportFinalApk
 
-      - name: Generate APK SHA-256 checksum
-        run: sha256sum releases/oxide-browser-v2.0.apk > releases/oxide-browser-v2.0.apk.sha256
-
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: oxide-browser-v2.0-apk
-          path: |
-            releases/oxide-browser-v2.0.apk
-            releases/oxide-browser-v2.0.apk.sha256
+          path: releases/oxide-browser-v2.0.apk
           if-no-files-found: error
 
   build-linux-appimage:
-    name: Linux AppImage (x86_64)
+    name: Linux Universal AppImage (x86_64, Static FUSE3)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Install squashfs-tools and desktop-file-utils
+        run: sudo apt-get update && sudo apt-get install -y squashfs-tools desktop-file-utils
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -81,22 +79,18 @@ jobs:
         working-directory: linux
         run: npm test
 
-      - name: Build Linux x86_64 AppImage
+      - name: Build Universal Static-FUSE3 Linux x86_64 AppImage
         working-directory: linux
         run: |
           npm run build:appimage
-          ls -lh dist/
-          APPIMAGE_PATH="$(ls -1 dist/Oxide-Browser-*.AppImage | head -n 1)"
-          chmod +x "$APPIMAGE_PATH"
-          sha256sum "$APPIMAGE_PATH" > "${APPIMAGE_PATH}.sha256"
+          ls -lh dist/Oxide-Browser-2.0.0-x86_64.AppImage
+          file dist/Oxide-Browser-2.0.0-x86_64.AppImage
 
       - name: Upload Linux AppImage artifact
         uses: actions/upload-artifact@v4
         with:
           name: oxide-browser-v2.0-linux-appimage
-          path: |
-            linux/dist/Oxide-Browser-*.AppImage
-            linux/dist/Oxide-Browser-*.AppImage.sha256
+          path: linux/dist/Oxide-Browser-2.0.0-x86_64.AppImage
           if-no-files-found: error
 
   publish-release:
@@ -125,13 +119,15 @@ jobs:
           name: Oxide Browser v2.0 (Android APK + Linux AppImage)
           body: |
             Automated verified release of **Oxide Browser v2.0**:
-            - **Android**: `oxide-browser-v2.0.apk` (+ `.sha256`)
-            - **Linux Desktop (x86_64)**: `Oxide-Browser-2.0.0-x86_64.AppImage` (+ `.sha256`)
+            - **Android**: `oxide-browser-v2.0.apk`
+            - **Linux Desktop (Universal x86_64 AppImage — Static FUSE3, zero libfuse2 needed, Ubuntu 24.04+ AppArmor & Wayland/X11 ready)**: `Oxide-Browser-2.0.0-x86_64.AppImage`
 
-            To run on Linux:
+            To run on any modern Linux distro (Ubuntu 22.04/24.04+, Debian 12+, Fedora 40+, Arch, Mint 22, SteamOS):
             ```bash
             chmod +x Oxide-Browser-2.0.0-x86_64.AppImage
             ./Oxide-Browser-2.0.0-x86_64.AppImage
             ```
-          files: release-assets/*
+          files: |
+            release-assets/oxide-browser-v2.0.apk
+            release-assets/Oxide-Browser-2.0.0-x86_64.AppImage
           make_latest: true
