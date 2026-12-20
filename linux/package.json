@@ -13,7 +13,7 @@
     "build:appimage:arm64": "node scripts/build-modern-appimage.mjs arm64"
   },
   "devDependencies": {
-    "electron": "^35.1.5",
+    "electron": "^42.11.16",
     "electron-builder": "^26.0.12"
   },
   "build": {
