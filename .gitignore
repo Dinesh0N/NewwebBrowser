@@ -19,4 +19,6 @@ debug.keystore
 .android-preview/
 linux/node_modules/
 linux/dist/
+*.AppImage
+
 

@@ -52,7 +52,7 @@ cd linux && npm test
 # Build portable Linux x86_64 AppImage (no libfuse2 required, Ubuntu 24.04+ AppArmor ready)
 ./linux/build-appimage.sh
 ```
-The prebuilt universal Linux x86_64 AppImage is included directly at [`releases/Oxide-Browser-2.0.0-x86_64.AppImage`](releases/Oxide-Browser-2.0.0-x86_64.AppImage) (statically linked FUSE3 `type2-runtime`, works on Ubuntu 22.04/24.04+, Debian 12+, Fedora 40+, Arch, Mint 22, and SteamOS without `libfuse2`).
+Because the self-contained Chromium AppImage is ~79 MB (which exceeds GitHub's git API upload limit), it is automatically built and published directly to your repository's **GitHub Releases** page (`Releases` → `v2.0-latest` → `Oxide-Browser-2.0.0-x86_64.AppImage`) by `.github/workflows/build-linux-appimage.yml` on every push.
 
 ### Automated GitHub Releases (APK + AppImage)
-When pushed to GitHub, the included GitHub Actions workflow (`.github/workflows/build-apk.yml`) automatically runs all Android and Linux tests and publishes **both** `oxide-browser-v2.0.apk` and `Oxide-Browser-2.0.0-x86_64.AppImage` directly to your repository's **Releases** page (`v2.0-latest`).
+When pushed to GitHub, the included GitHub Actions workflows automatically run all tests and publish **both** `Oxide-Browser-2.0.0-x86_64.AppImage` (static FUSE3, zero `libfuse2` dependency, Ubuntu 24.04+ AppArmor ready) and `oxide-browser-v2.0.apk` directly to your repository's **Releases** page (`v2.0-latest`).

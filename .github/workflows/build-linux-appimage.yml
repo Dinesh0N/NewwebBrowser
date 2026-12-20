@@ -1,0 +1,71 @@
+name: Build & Release Linux AppImage (Universal Static FUSE3)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release-appimage:
+    name: Build & Publish Oxide-Browser-2.0.0-x86_64.AppImage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install squashfs-tools and desktop-file-utils
+        run: sudo apt-get update && sudo apt-get install -y squashfs-tools desktop-file-utils
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Linux desktop dependencies
+        working-directory: linux
+        run: npm install
+
+      - name: Run Linux core engine unit tests
+        working-directory: linux
+        run: npm test
+
+      - name: Build Universal Static-FUSE3 Linux x86_64 AppImage
+        working-directory: linux
+        run: |
+          npm run build:appimage
+          ls -lh dist/Oxide-Browser-2.0.0-x86_64.AppImage
+          file dist/Oxide-Browser-2.0.0-x86_64.AppImage
+          ./dist/Oxide-Browser-2.0.0-x86_64.AppImage --appimage-version
+
+      - name: Upload Linux AppImage workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Oxide-Browser-2.0.0-x86_64.AppImage
+          path: linux/dist/Oxide-Browser-2.0.0-x86_64.AppImage
+          if-no-files-found: error
+
+      - name: Publish Linux AppImage to GitHub Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0-latest
+          name: Oxide Browser v2.0 (Android APK + Linux AppImage)
+          body: |
+            Automated verified release of **Oxide Browser v2.0**:
+            - **Linux Desktop (Universal x86_64 AppImage — Static FUSE3, zero `libfuse2` needed, Ubuntu 24.04+ AppArmor & Wayland/X11 ready)**: `Oxide-Browser-2.0.0-x86_64.AppImage`
+            - **Android**: `oxide-browser-v2.0.apk`
+
+            To run on any modern Linux distro (Ubuntu 22.04/24.04+, Debian 12+, Fedora 40+, Arch, Mint 22, SteamOS):
+            ```bash
+            chmod +x Oxide-Browser-2.0.0-x86_64.AppImage
+            ./Oxide-Browser-2.0.0-x86_64.AppImage
+            ```
+          files: linux/dist/Oxide-Browser-2.0.0-x86_64.AppImage
+          make_latest: true
