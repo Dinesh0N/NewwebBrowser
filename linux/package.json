@@ -1,6 +1,7 @@
 {
   "name": "oxide-browser-linux",
   "version": "2.0.0",
+  "desktopName": "oxide-browser.desktop",
   "description": "Oxide Browser v2.0 for Linux Desktop — fast Chromium-based browser with Oxide Shield, 14-language translate, Read Aloud, and custom White-to-AMOLED Black page tone.",
   "main": "src/main.js",
   "author": "Oxide Browser Contributors",
@@ -19,6 +20,23 @@
     "appId": "io.oxide.browser",
     "productName": "Oxide Browser",
     "artifactName": "Oxide-Browser-${version}-${arch}.${ext}",
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US",
+      "hi",
+      "ta",
+      "te",
+      "bn",
+      "mr",
+      "es",
+      "fr",
+      "de",
+      "pt-BR",
+      "ar",
+      "ja",
+      "ko",
+      "zh-CN"
+    ],
     "directories": {
       "buildResources": "build",
       "output": "dist"
@@ -26,6 +44,7 @@
     "files": [
       "src/**/*",
       "build/icons/**/*",
+      "build/icon.png",
       "package.json"
     ],
     "linux": {
@@ -37,7 +56,7 @@
           ]
         }
       ],
-      "icon": "build/icons",
+      "icon": "build/icons/512x512.png",
       "category": "Network;WebBrowser;",
       "synopsis": "Fast, privacy-hardened Chromium browser with Oxide Shield",
       "description": "Oxide Browser v2.0 for Linux with built-in ad/tracker shield, HTTPS-Only enforcement, 14-language translation, Read Aloud TTS, Reader Mode, and White-to-Black webpage tone slider.",

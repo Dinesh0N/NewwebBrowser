@@ -52,6 +52,7 @@ cd linux && npm test
 # Build portable Linux x86_64 AppImage (or pass 'arm64')
 ./linux/build-appimage.sh
 ```
+The prebuilt Linux x86_64 AppImage is included directly at [`releases/Oxide-Browser-2.0.0-x86_64.AppImage`](releases/Oxide-Browser-2.0.0-x86_64.AppImage) (+ `.sha256` checksum).
 
 ### Automated GitHub Releases (APK + AppImage)
 When pushed to GitHub, the included GitHub Actions workflow (`.github/workflows/build-apk.yml`) automatically runs all Android and Linux tests and publishes **both** `oxide-browser-v2.0.apk` and `Oxide-Browser-2.0.0-x86_64.AppImage` (with `.sha256` checksums) to your repository's **Releases** page (`v2.0-latest`).
