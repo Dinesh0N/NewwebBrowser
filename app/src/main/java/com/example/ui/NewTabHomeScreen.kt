@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.BookmarkEntity
 import com.example.data.PinnedShortcutEntity
@@ -142,7 +143,7 @@ fun NewTabHomeScreen(
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
                             Text(
-                                text = "Chromium $webViewVersion · ${if (turboLiteMode) "Turbo Lite" else "Full Speed"}",
+                                text = "v${BuildConfig.VERSION_NAME} · Chromium $webViewVersion · ${if (turboLiteMode) "Turbo Lite" else "Full Speed"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

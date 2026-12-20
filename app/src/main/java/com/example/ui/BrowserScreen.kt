@@ -36,12 +36,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -51,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -68,7 +73,9 @@ import com.example.R
 import com.example.browser.BrowserOverlay
 import com.example.browser.BrowserViewModel
 import com.example.browser.JsDialogState
+import com.example.browser.MediaKind
 import com.example.browser.WebViewHost
+import com.example.data.BookmarkEntity
 import com.example.data.DownloadEntity
 import com.example.workbench.MigrationCatalog
 import com.example.workbench.WorkbenchViewModel
@@ -99,6 +106,15 @@ fun BrowserScreen(
     var fullscreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var jsDialog by remember { mutableStateOf<JsDialogState?>(null) }
     var pullToRefreshProgress by remember { mutableFloatStateOf(0f) }
+    var edgeSwipeDir by remember { mutableIntStateOf(0) }
+    var edgeSwipeProgress by remember { mutableFloatStateOf(0f) }
+    var isPageScrolledDown by remember { mutableStateOf(false) }
+
+    LaunchedEffect(activeTab.id, activeTab.url) {
+        isPageScrolledDown = false
+        edgeSwipeDir = 0
+        edgeSwipeProgress = 0f
+    }
 
     val voiceSearchLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -134,6 +150,7 @@ fun BrowserScreen(
             uiState.activeWarning != null ||
             uiState.longPressTarget != null ||
             uiState.overlay != BrowserOverlay.None ||
+            uiState.isImmersiveFullscreen ||
             uiState.isEditingUrl ||
             uiState.isFindBarVisible ||
             activeTab.canGoBack ||
@@ -148,6 +165,7 @@ fun BrowserScreen(
             uiState.activeWarning != null -> viewModel.dismissSecurityWarningGoSafe()
             uiState.longPressTarget != null -> viewModel.dismissLongPressMenu()
             uiState.overlay != BrowserOverlay.None -> viewModel.closeOverlay()
+            uiState.isImmersiveFullscreen -> viewModel.exitImmersiveFullscreen()
             uiState.isEditingUrl -> viewModel.cancelEditingUrl()
             uiState.isFindBarVisible -> viewModel.closeFindBar()
             activeTab.canGoBack -> viewModel.goBack()
@@ -167,7 +185,8 @@ fun BrowserScreen(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
-                if (!isExpanded && uiState.overlay == BrowserOverlay.None && !uiState.isEditingUrl) {
+                val hideChrome = uiState.isImmersiveFullscreen && !activeTab.isHomePage
+                if (!isExpanded && !hideChrome && uiState.overlay == BrowserOverlay.None && !uiState.isEditingUrl) {
                     OxideBottomBar(
                         canGoBack = activeTab.canGoBack || !activeTab.isHomePage,
                         canGoForward = activeTab.canGoForward,
@@ -182,12 +201,13 @@ fun BrowserScreen(
                 }
             },
         ) { innerPadding ->
+            val hideChrome = uiState.isImmersiveFullscreen && !activeTab.isHomePage
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                if (isExpanded) {
+                if (isExpanded && !hideChrome) {
                     OxideNavigationRail(
                         canGoBack = activeTab.canGoBack || !activeTab.isHomePage,
                         canGoForward = activeTab.canGoForward,
@@ -210,9 +230,9 @@ fun BrowserScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .then(if (useBottomAddressBar) Modifier.statusBarsPadding() else Modifier),
+                        .then(if (useBottomAddressBar || hideChrome) Modifier.statusBarsPadding() else Modifier),
                 ) {
-                    if (!useBottomAddressBar) {
+                    if (!useBottomAddressBar && !hideChrome) {
                         OxideTopBar(
                             activeTab = activeTab,
                             isEditingUrl = uiState.isEditingUrl,
@@ -227,7 +247,17 @@ fun BrowserScreen(
                             onVoiceSearch = ::launchVoiceSearch,
                             onGoogleLens = { viewModel.openGoogleLens() },
                             onSwipeTab = viewModel::switchRelativeTab,
+                            onPullForTabs = { viewModel.openOverlay(BrowserOverlay.TabSwitcher) },
+                            omniboxGesturesEnabled = settings.omniboxGesturesEnabled,
                             isBottomBarMode = false,
+                        )
+                    }
+
+                    if (!activeTab.isHomePage && !hideChrome) {
+                        TranslatedPageBanner(
+                            currentUrl = activeTab.url,
+                            onChangeLanguage = { viewModel.openOverlay(BrowserOverlay.TranslateSheet) },
+                            onShowOriginal = viewModel::showOriginalUntranslatedPage,
                         )
                     }
 
@@ -268,10 +298,16 @@ fun BrowserScreen(
                             onLongPressLink = viewModel::showLongPressMenu,
                             onReaderExtracted = viewModel::onReaderContentExtracted,
                             onReadAloudExtracted = viewModel::onReadAloudExtracted,
+                            onPageSourceExtracted = viewModel::onPageSourceExtracted,
                             onOfflineArchiveSaved = viewModel::onOfflineArchiveSaved,
                             onSniffedMedia = viewModel::onSniffedMedia,
                             onPageMediaExtracted = viewModel::onPageMediaExtracted,
                             onPullToRefreshProgress = { progress -> pullToRefreshProgress = progress },
+                            onEdgeSwipeState = { dir, progress ->
+                                edgeSwipeDir = dir
+                                edgeSwipeProgress = progress
+                            },
+                            onScrollDepthChanged = { deep -> isPageScrolledDown = deep },
                             onEnterFullscreen = { view, cb ->
                                 fullscreenView = view
                                 fullscreenCallback = cb
@@ -332,6 +368,85 @@ fun BrowserScreen(
                             )
                         }
 
+                        // Edge swipe Back/Forward visual indicator
+                        if (!activeTab.isHomePage) {
+                            EdgeSwipeNavIndicator(
+                                direction = edgeSwipeDir,
+                                progress = edgeSwipeProgress,
+                            )
+                        }
+
+                        // Immersive fullscreen exit pill
+                        if (hideChrome) {
+                            ImmersiveExitPill(
+                                onExit = viewModel::exitImmersiveFullscreen,
+                                modifier = Modifier.align(Alignment.TopEnd),
+                            )
+                        }
+
+                        // Detected videos quick pill
+                        val detectedVideoCount = remember(uiState.activeTabMedia) {
+                            uiState.activeTabMedia.count { it.kind == MediaKind.VIDEO }
+                        }
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = detectedVideoCount > 0 && !activeTab.isHomePage && !readAloudState.isActive && !uiState.isEditingUrl,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 12.dp, bottom = 14.dp),
+                        ) {
+                            Surface(
+                                onClick = viewModel::requestPageMediaScan,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                shadowElevation = 4.dp,
+                                modifier = Modifier.testTag("detected_videos_pill"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Videocam,
+                                        contentDescription = "Detected videos",
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = if (detectedVideoCount == 1) "1 video" else "$detectedVideoCount videos",
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Floating Scroll-to-Top mini-FAB on long webpages
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = settings.showScrollToTopFab && isPageScrolledDown && !activeTab.isHomePage && !readAloudState.isActive && !uiState.isEditingUrl,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 12.dp, bottom = 14.dp),
+                        ) {
+                            SmallFloatingActionButton(
+                                onClick = {
+                                    viewModel.scrollToTop()
+                                    isPageScrolledDown = false
+                                },
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.testTag("scroll_to_top_fab"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                                    contentDescription = "Scroll to top",
+                                )
+                            }
+                        }
+
                         // Live Smart Omnibox Suggestions overlay
                         if (uiState.isEditingUrl) {
                             OmniboxSuggestionsOverlay(
@@ -352,19 +467,23 @@ fun BrowserScreen(
                             )
                         }
 
-                        // Read Aloud floating mini-player
+                        // Read Aloud floating expandable player
                         ReadAloudMiniPlayer(
                             state = readAloudState,
+                            onToggleExpanded = viewModel::toggleReadAloudExpanded,
                             onTogglePlayPause = viewModel::toggleReadAloudPlayPause,
                             onPrevious = viewModel::readAloudPrevious,
                             onNext = viewModel::readAloudNext,
+                            onSeekTo = viewModel::readAloudSeekTo,
                             onCycleSpeed = viewModel::cycleReadAloudSpeed,
+                            onCyclePitch = viewModel::cycleReadAloudPitch,
+                            onSelectLanguage = viewModel::setReadAloudLanguage,
                             onClose = viewModel::stopReadAloud,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
 
-                    if (useBottomAddressBar) {
+                    if (useBottomAddressBar && !hideChrome) {
                         OxideTopBar(
                             activeTab = activeTab,
                             isEditingUrl = uiState.isEditingUrl,
@@ -379,6 +498,8 @@ fun BrowserScreen(
                             onVoiceSearch = ::launchVoiceSearch,
                             onGoogleLens = { viewModel.openGoogleLens() },
                             onSwipeTab = viewModel::switchRelativeTab,
+                            onPullForTabs = { viewModel.openOverlay(BrowserOverlay.TabSwitcher) },
+                            omniboxGesturesEnabled = settings.omniboxGesturesEnabled,
                             isBottomBarMode = true,
                             modifier = if (uiState.isEditingUrl) Modifier.imePadding() else Modifier,
                         )
@@ -417,6 +538,7 @@ fun BrowserScreen(
                 bookmarks = bookmarks,
                 onOpenUrl = { url -> viewModel.navigateInput(url) },
                 onDelete = viewModel::deleteBookmark,
+                onExportBookmarks = { exportBookmarksMarkdown(context, bookmarks, viewModel) },
                 onDismiss = viewModel::closeOverlay,
             )
         }
@@ -514,6 +636,26 @@ fun BrowserScreen(
         }
 
         AnimatedVisibility(
+            visible = uiState.overlay == BrowserOverlay.PageSource,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            PageSourceViewerScreen(
+                url = uiState.pageSourceUrl,
+                html = uiState.pageSourceHtml,
+                isLoading = uiState.isLoadingPageSource,
+                onCopySource = {
+                    copyToClipboard(context, uiState.pageSourceHtml)
+                    viewModel.notifyMessage("Page HTML copied")
+                },
+                onShareSource = {
+                    shareUrl(context, uiState.pageSourceHtml, "HTML source: ${uiState.pageSourceUrl}")
+                },
+                onDismiss = viewModel::closeOverlay,
+            )
+        }
+
+        AnimatedVisibility(
             visible = uiState.overlay == BrowserOverlay.Settings,
             enter = fadeIn(),
             exit = fadeOut(),
@@ -527,6 +669,10 @@ fun BrowserScreen(
                 onAccentThemeChange = viewModel::setAccentTheme,
                 onBottomAddressBarChange = viewModel::setBottomAddressBar,
                 onPullToRefreshChange = viewModel::setPullToRefreshEnabled,
+                onEdgeSwipeNavChange = viewModel::setEdgeSwipeNavEnabled,
+                onOmniboxGesturesChange = viewModel::setOmniboxGesturesEnabled,
+                onShowScrollToTopFabChange = viewModel::setShowScrollToTopFab,
+                onPreferredTranslateLangChange = viewModel::setPreferredTranslateLang,
                 onBiometricAppLockChange = viewModel::setBiometricAppLock,
                 onBiometricPrivateLockChange = viewModel::setBiometricPrivateLock,
                 onShieldChange = viewModel::setShieldEnabled,
@@ -582,12 +728,23 @@ fun BrowserScreen(
             )
         }
 
+        if (uiState.overlay == BrowserOverlay.TranslateSheet) {
+            TranslatePageBottomSheet(
+                currentUrl = activeTab.url,
+                preferredLangCode = settings.preferredTranslateLang,
+                onSelectLanguage = { langCode -> viewModel.translateCurrentPage(langCode) },
+                onShowOriginal = viewModel::showOriginalUntranslatedPage,
+                onDismiss = viewModel::closeOverlay,
+            )
+        }
+
         if (uiState.overlay == BrowserOverlay.MoreMenu) {
             MoreMenuBottomSheet(
                 activeTab = activeTab,
                 settings = settings,
                 isBookmarked = isCurrentBookmarked,
                 hasRecentlyClosedTab = uiState.recentlyClosedTabs.isNotEmpty(),
+                isImmersiveFullscreen = uiState.isImmersiveFullscreen,
                 onDismiss = viewModel::closeOverlay,
                 onNewTab = { viewModel.openNewTab(isPrivate = false) },
                 onNewPrivateTab = { viewModel.openNewTab(isPrivate = true) },
@@ -612,7 +769,8 @@ fun BrowserScreen(
                     openExternal(context, activeTab.url)
                 },
                 onPrintPdf = viewModel::printCurrentPage,
-                onTranslatePage = viewModel::translateCurrentPage,
+                onTranslatePage = { viewModel.openOverlay(BrowserOverlay.TranslateSheet) },
+                onViewPageSource = viewModel::requestPageSource,
                 onScrollToTop = {
                     viewModel.closeOverlay()
                     viewModel.scrollToTop()
@@ -628,6 +786,7 @@ fun BrowserScreen(
                 onOpenReaderMode = viewModel::requestReaderMode,
                 onFindInPage = viewModel::showFindBar,
                 onToggleDesktopSite = viewModel::toggleDesktopMode,
+                onToggleImmersiveFullscreen = viewModel::toggleImmersiveFullscreen,
                 onToggleTurboLite = {
                     viewModel.closeOverlay()
                     viewModel.setTurboLiteMode(!settings.turboLiteMode)
@@ -913,6 +1072,26 @@ private fun copyToClipboard(context: Context, url: String) {
     if (url.isBlank()) return
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     clipboard?.setPrimaryClip(ClipData.newPlainText("URL", url))
+}
+
+private fun exportBookmarksMarkdown(
+    context: Context,
+    bookmarks: List<BookmarkEntity>,
+    viewModel: BrowserViewModel,
+) {
+    if (bookmarks.isEmpty()) {
+        viewModel.notifyMessage("No bookmarks to export")
+        return
+    }
+    val markdown = buildString {
+        appendLine("# Oxide Bookmarks (${bookmarks.size})")
+        appendLine()
+        bookmarks.forEach { b ->
+            val safeTitle = b.title.ifBlank { b.domain.ifBlank { b.url } }
+            appendLine("- [$safeTitle](${b.url})")
+        }
+    }
+    shareUrl(context, markdown, "Oxide Bookmarks")
 }
 
 private fun openExternal(context: Context, url: String) {

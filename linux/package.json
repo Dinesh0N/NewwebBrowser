@@ -1,0 +1,62 @@
+{
+  "name": "oxide-browser-linux",
+  "version": "2.0.0",
+  "description": "Oxide Browser v2.0 for Linux Desktop — fast Chromium-based browser with Oxide Shield, 14-language translate, Read Aloud, and custom White-to-AMOLED Black page tone.",
+  "main": "src/main.js",
+  "author": "Oxide Browser Contributors",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/engines.test.js",
+    "build:appimage": "electron-builder --linux AppImage --x64",
+    "build:appimage:arm64": "electron-builder --linux AppImage --arm64"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "io.oxide.browser",
+    "productName": "Oxide Browser",
+    "artifactName": "Oxide-Browser-${version}-${arch}.${ext}",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "build/icons/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icons",
+      "category": "Network;WebBrowser;",
+      "synopsis": "Fast, privacy-hardened Chromium browser with Oxide Shield",
+      "description": "Oxide Browser v2.0 for Linux with built-in ad/tracker shield, HTTPS-Only enforcement, 14-language translation, Read Aloud TTS, Reader Mode, and White-to-Black webpage tone slider.",
+      "mimeTypes": [
+        "text/html",
+        "text/xml",
+        "application/xhtml+xml",
+        "x-scheme-handler/http",
+        "x-scheme-handler/https"
+      ],
+      "desktop": {
+        "entry": {
+          "Name": "Oxide Browser",
+          "GenericName": "Web Browser",
+          "Comment": "Fast, security-hardened Linux web browser with Oxide Shield",
+          "StartupWMClass": "oxide-browser-linux",
+          "Keywords": "Internet;WWW;Browser;Web;Oxide;Privacy;"
+        }
+      }
+    }
+  }
+}

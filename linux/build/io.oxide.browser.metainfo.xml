@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.oxide.browser</id>
+  <name>Oxide Browser</name>
+  <summary>Fast, security-hardened Chromium browser for Linux</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Oxide Browser v2.0 is a high-speed, privacy-focused web browser for Linux packaged as a portable AppImage.
+      It includes Oxide Shield ad and tracker blocking, strict HTTPS-Only upgrades, anti-phishing detection,
+      fail-closed TLS verification, 14-language page translation, on-device Read Aloud, Reader Mode,
+      View Page Source, offline MHTML saving, and a custom White-to-AMOLED Black webpage tone slider.
+    </p>
+  </description>
+  <launchable type="desktop-id">oxide-browser.desktop</launchable>
+  <categories>
+    <category>Network</category>
+    <category>WebBrowser</category>
+  </categories>
+  <releases>
+    <release version="2.0.0" date="2026-12-20">
+      <description>
+        <p>Initial Linux Desktop AppImage release with full Oxide v2.0 parity.</p>
+      </description>
+    </release>
+  </releases>
+</component>

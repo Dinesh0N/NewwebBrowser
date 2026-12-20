@@ -106,6 +106,8 @@ sealed interface BrowserOverlay {
     data object Downloads : BrowserOverlay
     data object OfflinePages : BrowserOverlay
     data object MediaGrabber : BrowserOverlay
+    data object TranslateSheet : BrowserOverlay
+    data object PageSource : BrowserOverlay
     data object Settings : BrowserOverlay
     data object ShieldInfo : BrowserOverlay
     data object MoreMenu : BrowserOverlay
@@ -141,6 +143,7 @@ sealed interface WebCommand {
     data class ExtractReaderMode(val tabId: String) : WebCommand
     data class ExtractReadAloud(val tabId: String) : WebCommand
     data class ExtractPageMedia(val tabId: String) : WebCommand
+    data class ExtractPageSource(val tabId: String) : WebCommand
     data class ApplyWebTone(val tabId: String, val enabled: Boolean, val darknessLevel: Int) : WebCommand
     data class InjectCspHardening(val tabId: String) : WebCommand
     data class DestroyTab(val tabId: String) : WebCommand
@@ -172,6 +175,10 @@ data class BrowserUiState(
     val isScanningMedia: Boolean = false,
     val isAppLocked: Boolean = false,
     val isPrivateLocked: Boolean = false,
+    val isImmersiveFullscreen: Boolean = false,
+    val pageSourceUrl: String = "",
+    val pageSourceHtml: String = "",
+    val isLoadingPageSource: Boolean = false,
 ) {
     val activeTab: BrowserTabState
         get() = tabs.firstOrNull { it.id == activeTabId }
@@ -592,12 +599,28 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun translateCurrentPage() {
+    fun translateCurrentPage(targetLangCode: String? = null) {
         val tab = _uiState.value.activeTab
-        if (tab.isHomePage) return
-        val encoded = Uri.encode(tab.url)
-        val translateUrl = "https://translate.google.com/translate?sl=auto&tl=en&u=$encoded"
+        if (tab.isHomePage || tab.url.startsWith("file://", ignoreCase = true)) {
+            _messages.tryEmit("Open a live webpage to translate")
+            return
+        }
+        val lang = targetLangCode?.trim()?.ifBlank { null } ?: settings.value.preferredTranslateLang
+        repository.setPreferredTranslateLang(lang)
+        val translateUrl = PageTranslateEngine.buildTranslateUrl(tab.url, lang)
+        val langName = PageTranslateEngine.findLanguage(lang).displayName
+        _uiState.update { it.copy(overlay = BrowserOverlay.None) }
         navigateInput(translateUrl)
+        _messages.tryEmit("Translating page to $langName")
+    }
+
+    fun showOriginalUntranslatedPage() {
+        val tab = _uiState.value.activeTab
+        if (!PageTranslateEngine.isTranslatedUrl(tab.url)) return
+        val original = PageTranslateEngine.restoreOriginalUrl(tab.url)
+        _uiState.update { it.copy(overlay = BrowserOverlay.None) }
+        navigateInput(original)
+        _messages.tryEmit("Showing original page")
     }
 
     fun pinCurrentPageToHome() {
@@ -1321,6 +1344,50 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun setAccentTheme(theme: AccentTheme) = repository.setAccentTheme(theme)
     fun setBottomAddressBar(enabled: Boolean) = repository.setBottomAddressBar(enabled)
     fun setPullToRefreshEnabled(enabled: Boolean) = repository.setPullToRefreshEnabled(enabled)
+    fun setEdgeSwipeNavEnabled(enabled: Boolean) = repository.setEdgeSwipeNavEnabled(enabled)
+    fun setOmniboxGesturesEnabled(enabled: Boolean) = repository.setOmniboxGesturesEnabled(enabled)
+    fun setShowScrollToTopFab(enabled: Boolean) = repository.setShowScrollToTopFab(enabled)
+    fun setPreferredTranslateLang(langCode: String) = repository.setPreferredTranslateLang(langCode)
+
+    fun toggleImmersiveFullscreen() {
+        _uiState.update {
+            it.copy(
+                overlay = BrowserOverlay.None,
+                isImmersiveFullscreen = !it.isImmersiveFullscreen,
+            )
+        }
+    }
+
+    fun exitImmersiveFullscreen() {
+        _uiState.update { it.copy(isImmersiveFullscreen = false) }
+    }
+
+    fun requestPageSource() {
+        val tab = _uiState.value.activeTab
+        if (tab.isHomePage) {
+            _messages.tryEmit("Open a webpage to inspect HTML source")
+            return
+        }
+        _uiState.update {
+            it.copy(
+                overlay = BrowserOverlay.PageSource,
+                pageSourceUrl = tab.url,
+                pageSourceHtml = "",
+                isLoadingPageSource = true,
+            )
+        }
+        _commands.tryEmit(WebCommand.ExtractPageSource(tab.id))
+    }
+
+    fun onPageSourceExtracted(url: String, html: String) {
+        _uiState.update {
+            it.copy(
+                pageSourceUrl = url.ifBlank { it.pageSourceUrl },
+                pageSourceHtml = html.ifBlank { "<!-- No HTML source returned for this page -->" },
+                isLoadingPageSource = false,
+            )
+        }
+    }
 
     fun setBiometricAppLock(enabled: Boolean) {
         repository.setBiometricAppLock(enabled)
@@ -1485,7 +1552,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _commands.tryEmit(WebCommand.ExtractReadAloud(tab.id))
     }
 
-    fun onReadAloudExtracted(title: String, paragraphs: List<String>) {
+    fun onReadAloudExtracted(title: String, paragraphs: List<String>, pageLang: String = "") {
         val tab = _uiState.value.activeTab
         if (paragraphs.isEmpty()) {
             _messages.tryEmit("No readable text found on this page")
@@ -1494,6 +1561,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         readAloudController.start(
             title = title.ifBlank { tab.title.ifBlank { UrlUtils.extractDomain(tab.url) } },
             paragraphs = paragraphs,
+            pageLang = pageLang,
         )
     }
 
@@ -1502,10 +1570,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         readAloudController.start(article.title, article.paragraphs)
     }
 
+    fun toggleReadAloudExpanded() = readAloudController.toggleExpanded()
     fun toggleReadAloudPlayPause() = readAloudController.togglePlayPause()
+    fun readAloudSeekTo(index: Int) = readAloudController.seekTo(index)
     fun readAloudNext() = readAloudController.next()
     fun readAloudPrevious() = readAloudController.previous()
     fun cycleReadAloudSpeed() = readAloudController.cycleSpeed()
+    fun cycleReadAloudPitch() = readAloudController.cyclePitch()
+    fun setReadAloudLanguage(langTag: String) = readAloudController.setLanguage(langTag)
     fun stopReadAloud() = readAloudController.stop()
 
     fun requestPageMediaScan() {

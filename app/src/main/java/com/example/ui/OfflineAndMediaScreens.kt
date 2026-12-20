@@ -35,6 +35,8 @@ import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
@@ -62,6 +64,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -524,13 +527,28 @@ fun PageMediaGrabberScreen(
     }
 }
 
+private val ReadAloudVoiceOptions = listOf(
+    "auto" to "Auto",
+    "en-US" to "English",
+    "hi-IN" to "Hindi",
+    "ta-IN" to "Tamil",
+    "es-ES" to "Spanish",
+    "fr-FR" to "French",
+    "de-DE" to "German",
+    "ja-JP" to "Japanese",
+)
+
 @Composable
 fun ReadAloudMiniPlayer(
     state: ReadAloudState,
+    onToggleExpanded: () -> Unit,
     onTogglePlayPause: () -> Unit,
+    onSeekTo: (Int) -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onCycleSpeed: () -> Unit,
+    onCyclePitch: () -> Unit,
+    onSelectLanguage: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -553,7 +571,7 @@ fun ReadAloudMiniPlayer(
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.GraphicEq,
@@ -561,7 +579,11 @@ fun ReadAloudMiniPlayer(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
                     )
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClick = onToggleExpanded),
+                    ) {
                         Text(
                             text = state.title.ifBlank { "Read Aloud" },
                             style = MaterialTheme.typography.titleSmall,
@@ -573,16 +595,19 @@ fun ReadAloudMiniPlayer(
                                 "Paragraph ${state.currentIndex + 1} of ${state.paragraphs.size}"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            color = if (state.errorMessage != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (state.isExpanded) 5 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    TextButton(
-                        onClick = onCycleSpeed,
-                        modifier = Modifier.testTag("read_aloud_speed_button"),
+                    IconButton(
+                        onClick = onToggleExpanded,
+                        modifier = Modifier.testTag("read_aloud_expand_button"),
                     ) {
-                        Text("${state.speechRate}x", fontWeight = FontWeight.Bold)
+                        Icon(
+                            imageVector = if (state.isExpanded) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                            contentDescription = if (state.isExpanded) "Collapse Read Aloud" else "Expand Read Aloud",
+                        )
                     }
                     IconButton(
                         onClick = onClose,
@@ -592,28 +617,72 @@ fun ReadAloudMiniPlayer(
                     }
                 }
 
-                Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = { state.progressFraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp),
-                    strokeCap = StrokeCap.Round,
-                )
-                Spacer(Modifier.height(6.dp))
+                if (state.isExpanded && state.paragraphs.size > 1) {
+                    Slider(
+                        value = state.currentIndex.toFloat(),
+                        onValueChange = { onSeekTo(it.toInt()) },
+                        valueRange = 0f..state.paragraphs.lastIndex.toFloat(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("read_aloud_seek_slider"),
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    ) {
+                        items(ReadAloudVoiceOptions, key = { it.first }) { (tag, label) ->
+                            FilterChip(
+                                selected = state.languageTag == tag,
+                                onClick = { onSelectLanguage(tag) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = { state.progressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp),
+                        strokeCap = StrokeCap.Round,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "${state.currentIndex + 1} / ${state.paragraphs.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${state.currentIndex + 1}/${state.paragraphs.size} · ~${state.estimatedMinutesLeft}m",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(
+                            onClick = onCycleSpeed,
+                            modifier = Modifier.testTag("read_aloud_speed_button"),
+                        ) {
+                            Text("${state.speechRate}x", fontWeight = FontWeight.Bold)
+                        }
+                        if (state.isExpanded) {
+                            val pitchLabel = when {
+                                state.speechPitch < 0.95f -> "Low"
+                                state.speechPitch > 1.05f -> "High"
+                                else -> "Tone"
+                            }
+                            TextButton(
+                                onClick = onCyclePitch,
+                                modifier = Modifier.testTag("read_aloud_pitch_button"),
+                            ) {
+                                Text(pitchLabel)
+                            }
+                        }
+                    }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = onPrevious) {

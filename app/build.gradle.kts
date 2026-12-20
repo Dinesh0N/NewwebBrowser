@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.oxidebrowser.krmvtq"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -147,6 +147,6 @@ tasks.register<Copy>("exportFinalApk") {
   dependsOn("assembleDebug")
   from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
   into(rootProject.layout.projectDirectory.dir("releases"))
-  rename { "oxide-browser-v1.0.apk" }
+  rename { "oxide-browser-v2.0.apk" }
 }
 

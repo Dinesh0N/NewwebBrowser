@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -59,20 +62,25 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.example.R
 import com.example.browser.BrowserTabState
 import com.example.data.BookmarkEntity
@@ -243,11 +251,31 @@ private fun TabPreviewCard(
     onSelect: () -> Unit,
     onClose: () -> Unit,
 ) {
+    var swipeOffsetX by remember(tab.id) { mutableFloatStateOf(0f) }
+    val alphaFactor = (1f - (kotlin.math.abs(swipeOffsetX) / 260f)).coerceIn(0.35f, 1f)
+
     ElevatedCard(
         onClick = onSelect,
         modifier = Modifier
             .fillMaxWidth()
             .height(148.dp)
+            .offset { IntOffset(swipeOffsetX.roundToInt(), 0) }
+            .alpha(alphaFactor)
+            .pointerInput(tab.id) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { _, dragAmount ->
+                        swipeOffsetX += dragAmount
+                    },
+                    onDragEnd = {
+                        if (kotlin.math.abs(swipeOffsetX) > 130f) {
+                            onClose()
+                        } else {
+                            swipeOffsetX = 0f
+                        }
+                    },
+                    onDragCancel = { swipeOffsetX = 0f },
+                )
+            }
             .testTag("tab_card_${tab.id}"),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.elevatedCardColors(
@@ -346,6 +374,7 @@ fun BookmarksScreen(
     bookmarks: List<BookmarkEntity>,
     onOpenUrl: (String) -> Unit,
     onDelete: (Long) -> Unit,
+    onExportBookmarks: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -364,7 +393,21 @@ fun BookmarksScreen(
         searchPlaceholder = stringResource(R.string.search_bookmarks_placeholder),
         onSearchChange = { query = it },
         onDismiss = onDismiss,
-        trailingAction = null,
+        trailingAction = if (bookmarks.isNotEmpty()) {
+            {
+                IconButton(
+                    onClick = onExportBookmarks,
+                    modifier = Modifier.testTag("export_bookmarks_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Share,
+                        contentDescription = "Export bookmarks",
+                    )
+                }
+            }
+        } else {
+            null
+        },
     ) {
         if (filtered.isEmpty()) {
             EmptyStateBlock(

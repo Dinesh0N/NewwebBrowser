@@ -1,4 +1,4 @@
-name: Build & Publish Oxide APK
+name: Build & Publish Oxide v2.0 (Android APK + Linux AppImage)
 
 on:
   push:
@@ -12,7 +12,8 @@ permissions:
   contents: write
 
 jobs:
-  build-and-publish:
+  build-android:
+    name: Android APK (v2.0)
     runs-on: ubuntu-latest
 
     steps:
@@ -41,25 +42,96 @@ jobs:
             base64 --decode debug.keystore.base64 > debug.keystore
           fi
 
-      - name: Run unit tests
+      - name: Run Android unit tests
         run: ./gradlew :app:testDebugUnitTest
 
       - name: Build final APK
         run: ./gradlew :app:exportFinalApk
 
-      - name: Upload APK build artifact
+      - name: Generate APK SHA-256 checksum
+        run: sha256sum releases/oxide-browser-v2.0.apk > releases/oxide-browser-v2.0.apk.sha256
+
+      - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: oxide-browser-v1.0-apk
-          path: releases/oxide-browser-v1.0.apk
+          name: oxide-browser-v2.0-apk
+          path: |
+            releases/oxide-browser-v2.0.apk
+            releases/oxide-browser-v2.0.apk.sha256
           if-no-files-found: error
 
-      - name: Publish final APK to GitHub Releases
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+  build-linux-appimage:
+    name: Linux AppImage (x86_64)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Linux desktop dependencies
+        working-directory: linux
+        run: npm install
+
+      - name: Run Linux core engine unit tests
+        working-directory: linux
+        run: npm test
+
+      - name: Build Linux x86_64 AppImage
+        working-directory: linux
+        run: |
+          npm run build:appimage
+          ls -lh dist/
+          APPIMAGE_PATH="$(ls -1 dist/Oxide-Browser-*.AppImage | head -n 1)"
+          chmod +x "$APPIMAGE_PATH"
+          sha256sum "$APPIMAGE_PATH" > "${APPIMAGE_PATH}.sha256"
+
+      - name: Upload Linux AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oxide-browser-v2.0-linux-appimage
+          path: |
+            linux/dist/Oxide-Browser-*.AppImage
+            linux/dist/Oxide-Browser-*.AppImage.sha256
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release (APK + AppImage)
+    needs: [ build-android, build-linux-appimage ]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Android APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: oxide-browser-v2.0-apk
+          path: release-assets
+
+      - name: Download Linux AppImage artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: oxide-browser-v2.0-linux-appimage
+          path: release-assets
+
+      - name: Publish APK and Linux AppImage to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0-latest
-          name: Oxide Browser v1.0 APK
-          body: Automated build of Oxide Browser for Android (all unit tests passed).
-          files: releases/oxide-browser-v1.0.apk
+          tag_name: v2.0-latest
+          name: Oxide Browser v2.0 (Android APK + Linux AppImage)
+          body: |
+            Automated verified release of **Oxide Browser v2.0**:
+            - **Android**: `oxide-browser-v2.0.apk` (+ `.sha256`)
+            - **Linux Desktop (x86_64)**: `Oxide-Browser-2.0.0-x86_64.AppImage` (+ `.sha256`)
+
+            To run on Linux:
+            ```bash
+            chmod +x Oxide-Browser-2.0.0-x86_64.AppImage
+            ./Oxide-Browser-2.0.0-x86_64.AppImage
+            ```
+          files: release-assets/*
           make_latest: true

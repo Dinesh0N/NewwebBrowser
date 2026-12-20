@@ -15,6 +15,10 @@ data class BrowserSettingsState(
     val accentTheme: AccentTheme = AccentTheme.DYNAMIC,
     val bottomAddressBar: Boolean = false,
     val pullToRefreshEnabled: Boolean = true,
+    val edgeSwipeNavEnabled: Boolean = true,
+    val omniboxGesturesEnabled: Boolean = true,
+    val showScrollToTopFab: Boolean = true,
+    val preferredTranslateLang: String = "en",
     val biometricAppLock: Boolean = false,
     val biometricPrivateLock: Boolean = false,
     val shieldEnabled: Boolean = true,
@@ -54,6 +58,10 @@ class BrowserPreferences(context: Context) {
                 ?: AccentTheme.DYNAMIC,
             bottomAddressBar = prefs.getBoolean(KEY_BOTTOM_ADDRESS_BAR, false),
             pullToRefreshEnabled = prefs.getBoolean(KEY_PULL_TO_REFRESH, true),
+            edgeSwipeNavEnabled = prefs.getBoolean(KEY_EDGE_SWIPE_NAV, true),
+            omniboxGesturesEnabled = prefs.getBoolean(KEY_OMNIBOX_GESTURES, true),
+            showScrollToTopFab = prefs.getBoolean(KEY_SCROLL_TOP_FAB, true),
+            preferredTranslateLang = prefs.getString(KEY_TRANSLATE_LANG, "en").orEmpty().ifBlank { "en" },
             biometricAppLock = prefs.getBoolean(KEY_BIOMETRIC_APP_LOCK, false),
             biometricPrivateLock = prefs.getBoolean(KEY_BIOMETRIC_PRIVATE_LOCK, false),
             shieldEnabled = prefs.getBoolean(KEY_SHIELD_ENABLED, true),
@@ -98,6 +106,27 @@ class BrowserPreferences(context: Context) {
     fun setPullToRefreshEnabled(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_PULL_TO_REFRESH, enabled) }
         _state.value = _state.value.copy(pullToRefreshEnabled = enabled)
+    }
+
+    fun setEdgeSwipeNavEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_EDGE_SWIPE_NAV, enabled) }
+        _state.value = _state.value.copy(edgeSwipeNavEnabled = enabled)
+    }
+
+    fun setOmniboxGesturesEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_OMNIBOX_GESTURES, enabled) }
+        _state.value = _state.value.copy(omniboxGesturesEnabled = enabled)
+    }
+
+    fun setShowScrollToTopFab(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_SCROLL_TOP_FAB, enabled) }
+        _state.value = _state.value.copy(showScrollToTopFab = enabled)
+    }
+
+    fun setPreferredTranslateLang(langCode: String) {
+        val clean = langCode.trim().ifBlank { "en" }
+        prefs.edit { putString(KEY_TRANSLATE_LANG, clean) }
+        _state.value = _state.value.copy(preferredTranslateLang = clean)
     }
 
     fun setBiometricAppLock(enabled: Boolean) {
@@ -273,6 +302,10 @@ class BrowserPreferences(context: Context) {
         private const val KEY_ACCENT_THEME = "accent_theme"
         private const val KEY_BOTTOM_ADDRESS_BAR = "bottom_address_bar"
         private const val KEY_PULL_TO_REFRESH = "pull_to_refresh"
+        private const val KEY_EDGE_SWIPE_NAV = "edge_swipe_nav"
+        private const val KEY_OMNIBOX_GESTURES = "omnibox_gestures"
+        private const val KEY_SCROLL_TOP_FAB = "scroll_top_fab"
+        private const val KEY_TRANSLATE_LANG = "preferred_translate_lang"
         private const val KEY_BIOMETRIC_APP_LOCK = "biometric_app_lock"
         private const val KEY_BIOMETRIC_PRIVATE_LOCK = "biometric_private_lock"
     }

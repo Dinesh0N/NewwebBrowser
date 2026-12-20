@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OfflinePin
@@ -56,6 +59,8 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
@@ -104,8 +109,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.browser.BrowserTabState
+import com.example.browser.PageTranslateEngine
 import com.example.data.AccentTheme
 import com.example.data.BrowserSettingsState
 import com.example.data.SearchEngine
@@ -120,6 +127,7 @@ fun MoreMenuBottomSheet(
     settings: BrowserSettingsState,
     isBookmarked: Boolean,
     hasRecentlyClosedTab: Boolean,
+    isImmersiveFullscreen: Boolean,
     onDismiss: () -> Unit,
     onNewTab: () -> Unit,
     onNewPrivateTab: () -> Unit,
@@ -132,6 +140,7 @@ fun MoreMenuBottomSheet(
     onOpenExternal: () -> Unit,
     onPrintPdf: () -> Unit,
     onTranslatePage: () -> Unit,
+    onViewPageSource: () -> Unit,
     onScrollToTop: () -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -144,6 +153,7 @@ fun MoreMenuBottomSheet(
     onOpenReaderMode: () -> Unit,
     onFindInPage: () -> Unit,
     onToggleDesktopSite: () -> Unit,
+    onToggleImmersiveFullscreen: () -> Unit,
     onToggleTurboLite: () -> Unit,
     onToggleForceDarkWeb: () -> Unit,
     onOpenSecurityCenter: () -> Unit,
@@ -268,10 +278,17 @@ fun MoreMenuBottomSheet(
                 )
                 MenuRow(
                     icon = Icons.Rounded.Translate,
-                    label = "Translate page",
+                    label = "Translate page (14 languages)",
                     enabled = !activeTab.isHomePage,
                     onClick = onTranslatePage,
                     modifier = Modifier.testTag("menu_translate_page"),
+                )
+                MenuRow(
+                    icon = Icons.Rounded.Code,
+                    label = "View page source (HTML)",
+                    enabled = !activeTab.isHomePage,
+                    onClick = onViewPageSource,
+                    modifier = Modifier.testTag("menu_view_page_source"),
                 )
                 MenuRow(
                     icon = Icons.Rounded.Print,
@@ -330,6 +347,13 @@ fun MoreMenuBottomSheet(
                     checked = activeTab.isDesktopMode,
                     onToggle = onToggleDesktopSite,
                     modifier = Modifier.testTag("menu_desktop_switch"),
+                )
+                MenuSwitchRow(
+                    icon = Icons.Rounded.Fullscreen,
+                    label = "Immersive fullscreen",
+                    checked = isImmersiveFullscreen,
+                    onToggle = onToggleImmersiveFullscreen,
+                    modifier = Modifier.testTag("menu_immersive_switch"),
                 )
                 MenuSwitchRow(
                     icon = Icons.Rounded.Bolt,
@@ -695,6 +719,10 @@ fun SettingsScreen(
     onAccentThemeChange: (AccentTheme) -> Unit,
     onBottomAddressBarChange: (Boolean) -> Unit,
     onPullToRefreshChange: (Boolean) -> Unit,
+    onEdgeSwipeNavChange: (Boolean) -> Unit,
+    onOmniboxGesturesChange: (Boolean) -> Unit,
+    onShowScrollToTopFabChange: (Boolean) -> Unit,
+    onPreferredTranslateLangChange: (String) -> Unit,
     onBiometricAppLockChange: (Boolean) -> Unit,
     onBiometricPrivateLockChange: (Boolean) -> Unit,
     onShieldChange: (Boolean) -> Unit,
@@ -820,7 +848,11 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
+                }
+            }
+
+            item {
+                SectionBlock(title = "Gestures & Navigation") {
                     Card(
                         shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -828,7 +860,7 @@ fun SettingsScreen(
                         ToggleListItem(
                             icon = Icons.Rounded.VerticalAlignBottom,
                             title = "Bottom address bar",
-                            subtitle = "Place the omnibox at the bottom for easy one-handed reach; swipe bar to switch tabs",
+                            subtitle = "Place the omnibox at the bottom for easy one-handed reach",
                             checked = settings.bottomAddressBar,
                             onCheckedChange = onBottomAddressBarChange,
                         )
@@ -840,6 +872,59 @@ fun SettingsScreen(
                             checked = settings.pullToRefreshEnabled,
                             onCheckedChange = onPullToRefreshChange,
                         )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Rounded.Swipe,
+                            title = "Edge swipe Back & Forward",
+                            subtitle = "Swipe inward from the left or right screen edge to navigate history",
+                            checked = settings.edgeSwipeNavEnabled,
+                            onCheckedChange = onEdgeSwipeNavChange,
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Rounded.TouchApp,
+                            title = "Address bar gestures",
+                            subtitle = "Swipe bar left/right to switch tabs · Pull bar to open Tab Switcher",
+                            checked = settings.omniboxGesturesEnabled,
+                            onCheckedChange = onOmniboxGesturesChange,
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleListItem(
+                            icon = Icons.Rounded.VerticalAlignTop,
+                            title = "Floating Scroll-to-Top button",
+                            subtitle = "Show a quick jump-to-top button on long webpages",
+                            checked = settings.showScrollToTopFab,
+                            onCheckedChange = onShowScrollToTopFabChange,
+                        )
+                    }
+                }
+            }
+
+            item {
+                SectionBlock(title = "Default Translate Language") {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(PageTranslateEngine.supportedLanguages, key = { it.code }) { lang ->
+                            val selected = settings.preferredTranslateLang.equals(lang.code, ignoreCase = true)
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onPreferredTranslateLangChange(lang.code) },
+                                leadingIcon = if (selected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                label = { Text("${lang.displayName} (${lang.nativeName})") },
+                            )
+                        }
                     }
                 }
             }
@@ -977,8 +1062,9 @@ fun SettingsScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            KeyValueRow("App Version", "Oxide v${BuildConfig.VERSION_NAME}")
                             KeyValueRow("Engine", "System Chromium WebView")
-                            KeyValueRow("Version", webViewVersion)
+                            KeyValueRow("WebView Version", webViewVersion)
                             KeyValueRow("Package", webViewPackage)
                             KeyValueRow("Acceleration", "Hardware GPU + High Priority Renderer")
                             KeyValueRow("UI Shell", "Material 3 · Jetpack Compose")

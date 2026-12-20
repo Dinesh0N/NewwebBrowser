@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; script-src 'self';"
+  />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oxide Browser v2.0</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Tab Strip -->
+    <header id="tab-strip" class="tab-strip" role="tablist" aria-label="Browser tabs">
+      <div id="tabs-container" class="tabs-container"></div>
+      <div class="tab-actions">
+        <button id="btn-new-tab" class="icon-btn" title="New Tab (Ctrl+T)" aria-label="New Tab">+</button>
+        <button id="btn-new-private" class="icon-btn" title="New Private Tab (Ctrl+Shift+N)" aria-label="New Private Tab">PV</button>
+        <button id="btn-reopen-tab" class="icon-btn hidden" title="Reopen Closed Tab (Ctrl+Shift+T)" aria-label="Reopen Closed Tab">↺</button>
+      </div>
+    </header>
+
+    <!-- Navigation Toolbar -->
+    <nav id="nav-bar" class="nav-bar" aria-label="Browser navigation">
+      <div class="nav-group">
+        <button id="btn-back" class="icon-btn" title="Back (Alt+Left)" aria-label="Back">←</button>
+        <button id="btn-forward" class="icon-btn" title="Forward (Alt+Right)" aria-label="Forward">→</button>
+        <button id="btn-reload" class="icon-btn" title="Reload / Stop (Ctrl+R)" aria-label="Reload">↻</button>
+        <button id="btn-home" class="icon-btn" title="Home" aria-label="Home">⌂</button>
+      </div>
+
+      <div class="omnibox-wrap">
+        <button id="btn-shield" class="pill-btn shield-btn" title="Oxide Shield & Security">
+          <span class="shield-dot"></span>
+          <span id="shield-count">0</span>
+        </button>
+        <span id="security-icon" class="security-icon" title="Connection security">🔒</span>
+        <form id="omnibox-form" class="omnibox-form">
+          <input
+            id="omnibox-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Search or enter website address (Ctrl+L)"
+            aria-label="Address bar"
+          />
+        </form>
+        <button id="btn-bookmark" class="icon-btn compact" title="Bookmark page (Ctrl+D)" aria-label="Bookmark">☆</button>
+      </div>
+
+      <div class="nav-group">
+        <button id="btn-translate" class="icon-btn" title="Translate Page (14 languages)" aria-label="Translate">文A</button>
+        <button id="btn-read-aloud" class="icon-btn" title="Read Aloud (TTS)" aria-label="Read Aloud">🔊</button>
+        <button id="btn-reader" class="icon-btn" title="Reader Mode" aria-label="Reader Mode">📖</button>
+        <button id="btn-downloads" class="icon-btn" title="Downloads" aria-label="Downloads">⬇</button>
+        <button id="btn-menu" class="icon-btn" title="More Tools & Settings" aria-label="More menu">⋮</button>
+      </div>
+    </nav>
+
+    <!-- Progress Bar -->
+    <div id="load-progress" class="load-progress"></div>
+
+    <!-- Translated Page Banner -->
+    <div id="translate-banner" class="translate-banner hidden">
+      <span id="translate-banner-text">Translated page</span>
+      <div class="banner-actions">
+        <button id="btn-banner-lang" class="text-btn">Change Language</button>
+        <button id="btn-banner-original" class="text-btn primary">Show Original</button>
+      </div>
+    </div>
+
+    <!-- Find in Page Bar -->
+    <div id="find-bar" class="find-bar hidden">
+      <input id="find-input" type="text" placeholder="Find in page..." aria-label="Find in page" />
+      <span id="find-matches" class="find-matches">0/0</span>
+      <button id="btn-find-prev" class="icon-btn compact" aria-label="Previous match">↑</button>
+      <button id="btn-find-next" class="icon-btn compact" aria-label="Next match">↓</button>
+      <button id="btn-find-close" class="icon-btn compact" aria-label="Close find">✕</button>
+    </div>
+
+    <!-- Main Workspace (WebViews + New Tab Home + Optional Side Drawer) -->
+    <main class="workspace">
+      <section class="viewport-area">
+        <div id="webviews-host" class="webviews-host"></div>
+
+        <!-- New Tab Home Screen -->
+        <div id="home-screen" class="home-screen">
+          <div class="home-inner">
+            <div class="brand-header">
+              <div class="brand-badge">OX</div>
+              <div>
+                <h1 id="home-title">Oxide Browser</h1>
+                <p id="home-subtitle" class="muted">v2.0 · Linux Desktop · Chromium</p>
+              </div>
+            </div>
+
+            <form id="home-search-form" class="home-search-pill">
+              <span class="search-glyph">⌕</span>
+              <input
+                id="home-search-input"
+                type="text"
+                autocomplete="off"
+                placeholder="Search the web or type a URL..."
+                aria-label="Home search"
+              />
+              <button type="submit" class="primary-btn">Go</button>
+            </form>
+
+            <div class="stats-grid">
+              <div class="stat-card">
+                <strong id="stat-blocked">0</strong>
+                <span>Trackers Blocked</span>
+              </div>
+              <div class="stat-card clickable" id="stat-turbo-card">
+                <strong id="stat-turbo">Full Speed</strong>
+                <span>Data Mode (Click to toggle)</span>
+              </div>
+              <div class="stat-card clickable" id="stat-downloads-card">
+                <strong id="stat-downloads">0</strong>
+                <span>Downloads</span>
+              </div>
+            </div>
+
+            <div class="section-head">
+              <h2>Quick Access</h2>
+              <button id="btn-add-shortcut" class="text-btn">+ Add Shortcut</button>
+            </div>
+            <div id="shortcuts-grid" class="shortcuts-grid"></div>
+
+            <div id="home-bookmarks-section" class="hidden">
+              <div class="section-head">
+                <h2>Recent Bookmarks</h2>
+                <button id="btn-open-all-bookmarks" class="text-btn">All Bookmarks</button>
+              </div>
+              <div id="home-bookmarks-list" class="list-card"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Security Warning Interstitial -->
+        <div id="security-interstitial" class="interstitial hidden">
+          <div class="interstitial-card">
+            <div class="warning-badge">!</div>
+            <h2 id="warning-title">Security Warning</h2>
+            <p id="warning-url" class="mono muted"></p>
+            <ul id="warning-reasons" class="warning-reasons"></ul>
+            <div class="interstitial-actions">
+              <button id="btn-warning-safe" class="primary-btn">Go Back Safely</button>
+              <button id="btn-warning-proceed" class="text-btn danger hidden">Proceed Anyway</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Immersive Fullscreen Exit Pill -->
+        <button id="btn-exit-fullscreen" class="exit-fs-pill hidden">Exit Fullscreen (F11)</button>
+
+        <!-- Read Aloud Floating Expandable Player -->
+        <div id="read-aloud-player" class="read-aloud-player hidden">
+          <div class="ra-top">
+            <div class="ra-meta">
+              <strong id="ra-title">Read Aloud</strong>
+              <span id="ra-progress-label" class="muted">1/1 · 1 min left</span>
+            </div>
+            <div class="ra-controls">
+              <button id="btn-ra-prev" class="icon-btn compact" title="Previous">⏮</button>
+              <button id="btn-ra-play" class="primary-btn compact" title="Play / Pause">⏸</button>
+              <button id="btn-ra-next" class="icon-btn compact" title="Next">⏭</button>
+              <button id="btn-ra-speed" class="pill-btn">1.0x</button>
+              <button id="btn-ra-pitch" class="pill-btn">Tone</button>
+              <button id="btn-ra-expand" class="icon-btn compact" title="Expand">⌃</button>
+              <button id="btn-ra-close" class="icon-btn compact" title="Stop">✕</button>
+            </div>
+          </div>
+          <p id="ra-snippet" class="ra-snippet"></p>
+          <div id="ra-expanded" class="ra-expanded hidden">
+            <input id="ra-seek" type="range" min="0" max="1" value="0" />
+            <div class="ra-voice-row">
+              <label for="ra-voice-select" class="muted">Voice:</label>
+              <select id="ra-voice-select"></select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Side Drawer (Menu, Bookmarks, History, Downloads, Settings) -->
+      <aside id="side-drawer" class="side-drawer hidden" aria-label="Browser panel">
+        <div class="drawer-header">
+          <h3 id="drawer-title">Menu</h3>
+          <button id="btn-close-drawer" class="icon-btn compact" aria-label="Close panel">✕</button>
+        </div>
+        <div id="drawer-body" class="drawer-body"></div>
+      </aside>
+    </main>
+
+    <!-- Modal Overlay (Translate, Reader Mode, Page Source, Add Shortcut) -->
+    <div id="modal-backdrop" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="modal-title">Tool</h3>
+          <button id="btn-close-modal" class="icon-btn compact" aria-label="Close modal">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

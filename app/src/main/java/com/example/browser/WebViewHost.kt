@@ -64,20 +64,72 @@ private const val DESKTOP_USER_AGENT =
 private const val READER_EXTRACT_JS = """
 (function() {
   try {
-    var root = document.querySelector('article') || document.querySelector('main') || document.body;
-    var nodes = root.querySelectorAll('h1, h2, h3, p, li, blockquote');
+    var root = document.querySelector('article') || document.querySelector('main') || document.querySelector('[role="main"]') || document.body;
+    var nodes = root.querySelectorAll('h1, h2, h3, h4, p, li, blockquote');
     var seen = {};
     var paras = [];
-    for (var i = 0; i < nodes.length && paras.length < 120; i++) {
+    for (var i = 0; i < nodes.length && paras.length < 160; i++) {
       var t = (nodes[i].innerText || '').replace(/\s+/g, ' ').trim();
-      if (t.length >= 30 && !seen[t]) {
+      if (t.length >= 20 && !seen[t]) {
         seen[t] = true;
         paras.push(t);
       }
     }
-    return JSON.stringify({ title: document.title || '', paragraphs: paras });
+    return JSON.stringify({ title: document.title || '', lang: document.documentElement.lang || '', paragraphs: paras });
   } catch (e) {
-    return JSON.stringify({ title: document.title || '', paragraphs: [] });
+    return JSON.stringify({ title: document.title || '', lang: '', paragraphs: [] });
+  }
+})();
+"""
+
+private const val READ_ALOUD_EXTRACT_JS = """
+(function() {
+  try {
+    var lang = (document.documentElement && document.documentElement.lang) || '';
+    var sel = (window.getSelection && window.getSelection().toString() || '').trim();
+    if (sel.length >= 8) {
+      var selLines = sel.split(/\n+/).map(function(s) { return s.replace(/\s+/g, ' ').trim(); }).filter(function(s) { return s.length >= 2; });
+      if (selLines.length > 0) {
+        return JSON.stringify({ title: (document.title || 'Selected Text') + ' (Selection)', lang: lang, paragraphs: selLines });
+      }
+    }
+    var root = document.querySelector('article') || document.querySelector('main') || document.querySelector('[role="main"]') || document.body;
+    var nodes = root.querySelectorAll('h1, h2, h3, h4, p, li, blockquote');
+    var seen = {};
+    var paras = [];
+    for (var i = 0; i < nodes.length && paras.length < 200; i++) {
+      var el = nodes[i];
+      if (el.closest && el.closest('nav, footer, aside, script, style, noscript')) continue;
+      var t = (el.innerText || '').replace(/\s+/g, ' ').trim();
+      if (t.length >= 12 && !seen[t]) {
+        seen[t] = true;
+        paras.push(t);
+      }
+    }
+    if (paras.length < 2 && root) {
+      var raw = (root.innerText || '').split(/\n+/);
+      for (var j = 0; j < raw.length && paras.length < 200; j++) {
+        var line = raw[j].replace(/\s+/g, ' ').trim();
+        if (line.length >= 12 && !seen[line]) {
+          seen[line] = true;
+          paras.push(line);
+        }
+      }
+    }
+    return JSON.stringify({ title: document.title || '', lang: lang, paragraphs: paras });
+  } catch (e) {
+    return JSON.stringify({ title: document.title || '', lang: '', paragraphs: [] });
+  }
+})();
+"""
+
+private const val EXTRACT_PAGE_SOURCE_JS = """
+(function() {
+  try {
+    var html = document.documentElement ? document.documentElement.outerHTML : '';
+    return JSON.stringify({ url: location.href || '', html: html.slice(0, 120000) });
+  } catch (e) {
+    return JSON.stringify({ url: location.href || '', html: '' });
   }
 })();
 """
@@ -106,11 +158,14 @@ fun WebViewHost(
     onOpenPopupUrl: (String) -> Unit,
     onLongPressLink: (url: String, isImage: Boolean) -> Unit,
     onReaderExtracted: (title: String, paragraphs: List<String>) -> Unit,
-    onReadAloudExtracted: (title: String, paragraphs: List<String>) -> Unit,
+    onReadAloudExtracted: (title: String, paragraphs: List<String>, pageLang: String) -> Unit,
     onOfflineArchiveSaved: (filePath: String?, title: String, url: String) -> Unit,
     onSniffedMedia: (tabId: String, item: DetectedMediaItem) -> Unit,
     onPageMediaExtracted: (tabId: String, items: List<DetectedMediaItem>) -> Unit,
+    onPageSourceExtracted: (url: String, html: String) -> Unit,
     onPullToRefreshProgress: (progress: Float) -> Unit,
+    onEdgeSwipeState: (direction: Int, progress: Float) -> Unit,
+    onScrollDepthChanged: (isScrolledDown: Boolean) -> Unit,
     onEnterFullscreen: (view: View, callback: WebChromeClient.CustomViewCallback) -> Unit,
     onExitFullscreen: () -> Unit,
     onJsDialog: (JsDialogState) -> Unit,
@@ -244,55 +299,105 @@ fun WebViewHost(
                     else -> false
                 }
             }
-            // Native top-of-page pull-to-refresh gesture without hijacking normal page scroll
-            val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-            val pullThresholdPx = (110f * context.resources.displayMetrics.density).coerceAtLeast(180f)
-            var pullStartY = -1f
-            var lastPullProgress = 0f
-            setOnTouchListener { v, event ->
-                if (!currentSettings.pullToRefreshEnabled) {
-                    if (lastPullProgress > 0f) {
-                        lastPullProgress = 0f
-                        onPullToRefreshProgress(0f)
-                    }
-                    return@setOnTouchListener false
+            // Scroll-depth tracking for floating Scroll-to-Top button
+            var lastScrolledDown = false
+            setOnScrollChangeListener { _, _, scrollY, _, _ ->
+                val isDown = scrollY > 420
+                if (isDown != lastScrolledDown) {
+                    lastScrolledDown = isDown
+                    onScrollDepthChanged(isDown)
                 }
+            }
+
+            // Native Pull-to-Refresh + Left/Right Edge Swipe Back & Forward gestures
+            val density = context.resources.displayMetrics.density
+            val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+            val pullThresholdPx = (110f * density).coerceAtLeast(180f)
+            val edgeZonePx = 30f * density
+            val edgeThresholdPx = (92f * density).coerceAtLeast(140f)
+            var downX = -1f
+            var downY = -1f
+            var lastPullProgress = 0f
+            var edgeDirection = 0 // -1 = Back (left edge), +1 = Forward (right edge)
+            var lastEdgeProgress = 0f
+
+            setOnTouchListener { v, event ->
                 val wv = v as? WebView ?: return@setOnTouchListener false
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        pullStartY = if (wv.scrollY == 0) event.rawY else -1f
+                        downX = event.x
+                        downY = event.rawY
                         lastPullProgress = 0f
+                        lastEdgeProgress = 0f
+                        edgeDirection = when {
+                            !currentSettings.edgeSwipeNavEnabled -> 0
+                            event.x <= edgeZonePx && wv.canGoBack() -> -1
+                            wv.width > 0 && event.x >= (wv.width - edgeZonePx) && wv.canGoForward() -> 1
+                            else -> 0
+                        }
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        if (pullStartY >= 0f && wv.scrollY == 0) {
-                            val dy = event.rawY - pullStartY
-                            if (dy > touchSlop * 2f) {
+                        val dx = event.x - downX
+                        val dy = event.rawY - downY
+                        // 1. Edge-swipe Back / Forward takes priority when initiated from screen edges
+                        if (edgeDirection != 0 && kotlin.math.abs(dx) > touchSlop * 1.5f && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3f) {
+                            val directionalDx = if (edgeDirection == -1) dx else -dx
+                            if (directionalDx > 0f) {
+                                val progress = (directionalDx / edgeThresholdPx).coerceIn(0f, 1.15f)
+                                lastEdgeProgress = progress
+                                onEdgeSwipeState(edgeDirection, progress)
+                                if (lastPullProgress > 0f) {
+                                    lastPullProgress = 0f
+                                    onPullToRefreshProgress(0f)
+                                }
+                            } else if (lastEdgeProgress > 0f) {
+                                lastEdgeProgress = 0f
+                                onEdgeSwipeState(0, 0f)
+                            }
+                        } else if (currentSettings.pullToRefreshEnabled && lastEdgeProgress == 0f && downY >= 0f && wv.scrollY == 0) {
+                            // 2. Pull-to-refresh only at top of page when dragging predominantly down
+                            if (dy > touchSlop * 2f && dy > kotlin.math.abs(dx) * 1.4f) {
                                 val progress = ((dy - touchSlop * 2f) / pullThresholdPx).coerceIn(0f, 1.15f)
                                 lastPullProgress = progress
                                 onPullToRefreshProgress(progress)
                             } else if (dy < 0f && lastPullProgress > 0f) {
-                                pullStartY = -1f
+                                downY = -1f
                                 lastPullProgress = 0f
                                 onPullToRefreshProgress(0f)
                             }
                         } else if (lastPullProgress > 0f) {
-                            pullStartY = -1f
+                            downY = -1f
                             lastPullProgress = 0f
                             onPullToRefreshProgress(0f)
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        val shouldReload = event.actionMasked == MotionEvent.ACTION_UP &&
+                        val isUp = event.actionMasked == MotionEvent.ACTION_UP
+                        val shouldEdgeNav = isUp && edgeDirection != 0 && lastEdgeProgress >= 1f
+                        val navDir = edgeDirection
+                        val shouldReload = isUp &&
+                            !shouldEdgeNav &&
                             lastPullProgress >= 1f &&
                             wv.scrollY == 0 &&
                             !wv.url.isNullOrBlank() &&
                             wv.url != "about:blank"
-                        pullStartY = -1f
+
+                        downX = -1f
+                        downY = -1f
+                        edgeDirection = 0
+                        if (lastEdgeProgress > 0f) {
+                            lastEdgeProgress = 0f
+                            onEdgeSwipeState(0, 0f)
+                        }
                         if (lastPullProgress > 0f) {
                             lastPullProgress = 0f
                             onPullToRefreshProgress(0f)
                         }
-                        if (shouldReload) {
+
+                        if (shouldEdgeNav) {
+                            if (navDir == -1 && wv.canGoBack()) wv.goBack()
+                            else if (navDir == 1 && wv.canGoForward()) wv.goForward()
+                        } else if (shouldReload) {
                             wv.reload()
                         }
                     }
@@ -659,19 +764,25 @@ fun WebViewHost(
                 }
                 is WebCommand.ExtractReaderMode -> {
                     webViewPool[command.tabId]?.evaluateJavascript(READER_EXTRACT_JS) { raw ->
-                        val parsed = parseReaderJson(raw)
-                        onReaderExtracted(parsed.first, parsed.second)
+                        val parsed = parseArticleJson(raw)
+                        onReaderExtracted(parsed.title, parsed.paragraphs)
                     }
                 }
                 is WebCommand.ExtractReadAloud -> {
-                    webViewPool[command.tabId]?.evaluateJavascript(READER_EXTRACT_JS) { raw ->
-                        val parsed = parseReaderJson(raw)
-                        onReadAloudExtracted(parsed.first, parsed.second)
+                    webViewPool[command.tabId]?.evaluateJavascript(READ_ALOUD_EXTRACT_JS) { raw ->
+                        val parsed = parseArticleJson(raw)
+                        onReadAloudExtracted(parsed.title, parsed.paragraphs, parsed.lang)
                     }
                 }
                 is WebCommand.ExtractPageMedia -> {
                     webViewPool[command.tabId]?.evaluateJavascript(PageMediaExtractor.EXTRACT_PAGE_MEDIA_JS) { raw ->
                         onPageMediaExtracted(command.tabId, PageMediaExtractor.parseExtractedMediaJson(raw))
+                    }
+                }
+                is WebCommand.ExtractPageSource -> {
+                    webViewPool[command.tabId]?.evaluateJavascript(EXTRACT_PAGE_SOURCE_JS) { raw ->
+                        val (url, html) = parsePageSourceJson(raw)
+                        onPageSourceExtracted(url, html)
                     }
                 }
                 is WebCommand.DestroyTab -> {
@@ -744,12 +855,19 @@ fun WebViewHost(
     )
 }
 
-private fun parseReaderJson(raw: String?): Pair<String, List<String>> {
-    if (raw.isNullOrBlank() || raw == "null") return "" to emptyList()
+private data class ExtractedArticleJson(
+    val title: String,
+    val lang: String,
+    val paragraphs: List<String>,
+)
+
+private fun parseArticleJson(raw: String?): ExtractedArticleJson {
+    if (raw.isNullOrBlank() || raw == "null") return ExtractedArticleJson("", "", emptyList())
     return runCatching {
         val unwrapped = JSONObject("{\"v\":$raw}").getString("v")
         val obj = JSONObject(unwrapped)
         val title = obj.optString("title", "")
+        val lang = obj.optString("lang", "")
         val arr = obj.optJSONArray("paragraphs")
         val list = buildList {
             if (arr != null) {
@@ -759,6 +877,15 @@ private fun parseReaderJson(raw: String?): Pair<String, List<String>> {
                 }
             }
         }
-        title to list
-    }.getOrDefault("" to emptyList())
+        ExtractedArticleJson(title, lang, list)
+    }.getOrDefault(ExtractedArticleJson("", "", emptyList()))
+}
+
+private fun parsePageSourceJson(raw: String?): Pair<String, String> {
+    if (raw.isNullOrBlank() || raw == "null") return "" to ""
+    return runCatching {
+        val unwrapped = JSONObject("{\"v\":$raw}").getString("v")
+        val obj = JSONObject(unwrapped)
+        obj.optString("url", "") to obj.optString("html", "")
+    }.getOrDefault("" to "")
 }

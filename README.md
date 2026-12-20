@@ -1,38 +1,57 @@
-# Oxide Browser for Android
+# Oxide Browser v2.0 (Android + Linux AppImage)
 
-Oxide is a fast, security-hardened Material 3 (Material You) Android web browser built with Kotlin, Jetpack Compose, Room, and Android's isolated System Chromium WebView, paired with an interactive Chromium `//url` + `cxx` Rust Rewrite Workbench.
+Oxide v2.0 is a fast, security-hardened Material 3 web browser available for **Android** (Kotlin, Jetpack Compose, Room, isolated System Chromium WebView) and **Linux Desktop** (portable **AppImage**, Chromium + V8, Wayland/X11), paired with an interactive Chromium `//url` + `cxx` Rust Rewrite Workbench.
 
-## Key Features
-- **Material 3 Adaptive UI & Customisation**: Dynamic Material You colors plus custom Accent Themes (`Dynamic`, `Copper`, `Ocean`, `Emerald`, `Amethyst`, `Crimson`), Light/Dark/System modes, **Bottom Address Bar** one-handed mode, **Swipe Address Bar** left/right to switch tabs, distinct Private browsing palette, and Navigation Rail for tablets/foldables.
-- **Pull-to-Refresh, Voice Search & Google Lens**: Native top-of-page pull-to-refresh gesture, zero-permission Android Voice Search in Omnibox & Home search pill, Google Lens visual search button, and **Search image with Google Lens** on image long-press.
-- **Read Aloud (On-Device TTS)**: Built-in Android `TextToSpeech` player available on any live webpage or inside Reader Mode with play/pause, paragraph skip, speed cycling (`0.8x`–`2.0x`), and progress tracking.
-- **Offline Pages (MHT Web Archives)**: Save full webpages as app-private `.mht` archives to read with zero internet connection, backed by Room storage with canonical-path isolation.
-- **Biometric Lock**: Native Android `BiometricPrompt` (fingerprint, face unlock, or device PIN/pattern) for **App Lock** and **Private Tab Lock** with automatic background re-arming.
-- **All Webpage Image & Video Downloader**: Passive network media stream sniffer (`.mp4`, `.webm`, `.m3u8`, `.mp3`, `.webp`, `.jpg`, `.png`, `.gif`) combined with live DOM extraction (`<video>`, `<audio>`, `<img>`, `<picture>`, OpenGraph tags), category filters, and one-tap **Download All Images**.
-- **Custom Web Page Color Slider (White `#FFFFFF` → AMOLED Black `#000000`)**: Replaces CSS filter inversion with a smooth custom darkness slider, quick presets (`White`, `Soft`, `Dark`, `AMOLED Black`), and live preview while preserving photo/video colors.
-- **Upgraded Download Manager**: Ask-before-downloading filename & Wi-Fi-only confirmation dialog, live progress & status polling, category filtering (`All`, `Images`, `Docs`, `Media`, `Archives`), search, manual URL download, retry, and file sharing.
-- **High-Speed Power Features**: Multi-tab WebView pool, hardware GPU rendering, 90+ domain ad/tracker blocker (Oxide Shield), Turbo Lite data-saver mode, Reader Mode (with AMOLED Night paper), Save Page as PDF / Print, one-tap Translate Page, Duplicate Tab, Reopen Closed Tab, Pin to Home, Scroll to Top, and Find-in-Page.
+## What's New in v2.0
+- **Linux Desktop Support + Portable AppImage (`linux/`)**: Full Linux desktop browser with Chromium + VA-API GPU acceleration, multi-tab strip, Private session partitions, Oxide Shield ad/tracker blocker, HTTPS-Only, Anti-Phishing, fail-closed TLS, 14-language Translate, Read Aloud TTS, Reader Mode, View Page Source (`Ctrl+U`), Save as PDF / Offline MHTML, Custom White-to-AMOLED Black tone slider, keyboard shortcuts, XDG `.desktop` + AppStream metadata, and one-command `./linux/build-appimage.sh` + GitHub Actions AppImage publishing.
+- **Upgraded Page Translation (14 Languages + Show Original)**: Switched from legacy single-language framing to modern `.translate.goog` direct translation proxy (with proper hyphenated-host escaping and zero double-wrapping), searchable **14-language Translate Sheet** (`English`, `Hindi`, `Tamil`, `Telugu`, `Bengali`, `Marathi`, `Spanish`, `French`, `German`, `Portuguese`, `Arabic`, `Japanese`, `Korean`, `Chinese`), persistent preferred language, and a live **Translated Page Banner** with one-tap **Language** switch and **Original** restore.
+- **Overhauled Read Aloud (On-Device TTS)**: Fixed OEM TTS thread-race stalls with main-thread dispatch and atomic utterance tokens, added **selected-text-first reading** (`window.getSelection()`), `<html lang>` auto-detection with locale fallback, sentence-safe chunking (`<= 650` chars), and an **expandable player** featuring a paragraph **Seek Slider**, **Estimated Time Remaining**, **6 Speed steps (`0.75x`–`2.0x`)**, **Speech Pitch cycle (`Low`/`Tone`/`High`)**, and quick **Voice Language chips**.
+- **Rich Gesture Navigation (Android)**:
+  - **Edge Swipe Back & Forward**: Swipe inward from the left or right screen edge with a Material 3 floating arrow indicator.
+  - **Address Bar Gestures**: Swipe the Omnibox horizontally to switch tabs, or pull vertically to open the Tab Switcher, with haptic feedback.
+  - **Swipe-to-Close Tabs** in the Tab Switcher + native **Pull-to-Refresh** at the top of pages.
+- **New Power & UX Features**:
+  - **Immersive Fullscreen Reading Mode** (hides top & bottom chrome with a floating **Exit Fullscreen** pill / `F11` on Linux).
+  - **View Page Source (HTML Inspector)** with live line filtering, monospace text selection, Copy, and Share.
+  - **Floating Scroll-to-Top Mini-FAB** on long webpages and a **Detected Videos Quick Pill** badge when streams are found.
+  - **Export Bookmarks** as Markdown directly from the Bookmarks screen.
+
+## Core Browser & Security Features
+- **Material 3 Adaptive UI & Customisation**: Dynamic Material You colors plus custom Accent Themes (`Dynamic`, `Copper`, `Ocean`, `Emerald`, `Amethyst`, `Crimson`), Light/Dark/System modes, **Bottom Address Bar** one-handed mode, distinct Private browsing palette, and Navigation Rail for tablets/foldables.
+- **Voice Search & Google Lens (Android)**: Zero-permission Android Voice Search in Omnibox & Home search pill, Google Lens visual search button, and **Search image with Google Lens** on image long-press.
+- **Offline Pages (MHT/MHTML Web Archives)**: Save full webpages locally to read with zero internet connection.
+- **Biometric Lock (Android)**: Native Android `BiometricPrompt` (fingerprint, face unlock, or device PIN/pattern) for **App Lock** and **Private Tab Lock** with automatic background re-arming.
+- **All Webpage Image & Video Downloader (Android)**: Passive network media stream sniffer (`.mp4`, `.webm`, `.m3u8`, `.mp3`, `.webp`, `.jpg`, `.png`, `.gif`) combined with live DOM extraction (`<video>`, `<audio>`, `<img>`, `<picture>`, OpenGraph tags), category filters, and one-tap **Download All Images**.
+- **Custom Web Page Color Slider (White `#FFFFFF` → AMOLED Black `#000000`)**: Smooth custom darkness slider, quick presets (`White`, `Soft`, `Dark`, `AMOLED Black`), and live preview while preserving photo/video colors.
 - **Hardened Security Center**:
-  - Strict HTTPS-Only auto-upgrade + OS-level `network_security_config.xml` (cleartext blocked, system-CA-only trust).
+  - Strict HTTPS-Only auto-upgrade + OS-level `network_security_config.xml` on Android.
   - Google Safe Browsing integration + pre-navigation anti-phishing & homograph/punycode detector with full-screen warning interstitials.
-  - Fail-closed TLS validation (`onReceivedSslError` always cancels untrusted certs) + live X.509 & SPKI SHA-256 certificate pinning.
-  - Strict Content Security Policy (`upgrade-insecure-requests; block-all-mixed-content; object-src 'none'; base-uri 'self'`) and `MIXED_CONTENT_NEVER_ALLOW`.
-  - Zero dangerous runtime permissions (`INTERNET`, `ACCESS_NETWORK_STATE`, and `USE_BIOMETRIC` normal permissions only).
-- **Interactive Rust Rewrite Workbench**: Phase 1 Chromium `//url` parser/canonicalizer live inspector, 16-case parity suite, and `cxx` FFI migration blueprints.
+  - Fail-closed TLS validation + live X.509 & SPKI SHA-256 certificate pinning.
+  - Strict Content Security Policy (`upgrade-insecure-requests; block-all-mixed-content; object-src 'none'`).
+  - Zero dangerous runtime permissions on Android (`INTERNET`, `ACCESS_NETWORK_STATE`, `USE_BIOMETRIC` normal permissions only).
 
 ## Documentation
+- [Linux Desktop & AppImage Guide](docs/LINUX_APPIMAGE.md)
 - [Security Architecture](docs/SECURITY_ARCHITECTURE.md)
 - [Chromium-to-Rust Migration Roadmap](docs/RUST_MIGRATION_ROADMAP.md)
 
 ## Building & Testing Locally
 
+### Android APK
 ```bash
-# Run unit tests (URL canonicalizer parity + security engine tests)
 ./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleDebug :app:exportFinalApk
+```
+The prebuilt Android APK is included directly at [`releases/oxide-browser-v2.0.apk`](releases/oxide-browser-v2.0.apk).
 
-# Build debug APK
-./gradlew :app:assembleDebug
+### Linux Desktop AppImage (`x86_64` / `arm64`)
+```bash
+# Run Linux engine unit tests
+cd linux && npm test
+
+# Build portable Linux x86_64 AppImage (or pass 'arm64')
+./linux/build-appimage.sh
 ```
 
-The prebuilt final APK is included directly at [`releases/oxide-browser-v1.0.apk`](releases/oxide-browser-v1.0.apk) (also produced by running `./gradlew :app:exportFinalApk`).
-When pushed to GitHub, the included GitHub Actions workflow automatically runs all tests and publishes `oxide-browser-v1.0.apk` to your repository's **Releases** page as well.
+### Automated GitHub Releases (APK + AppImage)
+When pushed to GitHub, the included GitHub Actions workflow (`.github/workflows/build-apk.yml`) automatically runs all Android and Linux tests and publishes **both** `oxide-browser-v2.0.apk` and `Oxide-Browser-2.0.0-x86_64.AppImage` (with `.sha256` checksums) to your repository's **Releases** page (`v2.0-latest`).

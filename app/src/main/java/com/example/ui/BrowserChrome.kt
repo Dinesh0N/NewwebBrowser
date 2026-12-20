@@ -5,7 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +69,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -96,10 +98,13 @@ fun OxideTopBar(
     onVoiceSearch: () -> Unit,
     onGoogleLens: () -> Unit,
     onSwipeTab: (delta: Int) -> Unit,
+    onPullForTabs: () -> Unit,
+    omniboxGesturesEnabled: Boolean = true,
     isBottomBarMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val haptic = LocalHapticFeedback.current
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(isEditingUrl) {
@@ -175,24 +180,39 @@ fun OxideTopBar(
                     }
                 }
 
-                // Material 3 SearchBar-style pill Omnibox (supports swipe left/right to switch tabs)
+                // Material 3 SearchBar-style pill Omnibox (swipe left/right to switch tabs, pull vertically for Tab Switcher)
                 Surface(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .pointerInput(isEditingUrl) {
-                            if (!isEditingUrl) {
-                                var totalDrag = 0f
-                                detectHorizontalDragGestures(
-                                    onDragStart = { totalDrag = 0f },
-                                    onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                        .pointerInput(isEditingUrl, omniboxGesturesEnabled, isBottomBarMode) {
+                            if (!isEditingUrl && omniboxGesturesEnabled) {
+                                var totalX = 0f
+                                var totalY = 0f
+                                detectDragGestures(
+                                    onDragStart = {
+                                        totalX = 0f
+                                        totalY = 0f
+                                    },
+                                    onDrag = { _, dragAmount ->
+                                        totalX += dragAmount.x
+                                        totalY += dragAmount.y
+                                    },
                                     onDragEnd = {
-                                        if (totalDrag > 90f) {
-                                            onSwipeTab(-1)
-                                        } else if (totalDrag < -90f) {
-                                            onSwipeTab(1)
+                                        val absX = kotlin.math.abs(totalX)
+                                        val absY = kotlin.math.abs(totalY)
+                                        if (absX > absY && absX > 85f) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSwipeTab(if (totalX > 0f) -1 else 1)
+                                        } else if (absY > absX && absY > 70f) {
+                                            val validVertical = if (isBottomBarMode) totalY < -70f else totalY > 70f
+                                            if (validVertical) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onPullForTabs()
+                                            }
                                         }
-                                        totalDrag = 0f
+                                        totalX = 0f
+                                        totalY = 0f
                                     },
                                 )
                             }
