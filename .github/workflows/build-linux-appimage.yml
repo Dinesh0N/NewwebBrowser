@@ -36,7 +36,7 @@ jobs:
         working-directory: linux
         run: npm test
 
-      - name: Build Universal Static-FUSE3 Linux x86_64 AppImage
+      - name: Build & Verify Universal Static-FUSE3 Linux x86_64 AppImage
         working-directory: linux
         run: |
           npm run build:appimage

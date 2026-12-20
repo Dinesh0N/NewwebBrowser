@@ -200,13 +200,31 @@ function main() {
     fs.copyFileSync(metainfoSrc, path.join(metainfoDir, 'io.oxide.browser.metainfo.xml'));
   }
 
+  // Verify main Electron binary exists inside AppDir
+  const mainBinPath = path.join(appDir, PKG.name);
+  if (!fs.existsSync(mainBinPath)) {
+    throw new Error(`Expected Electron binary at ${mainBinPath} but it was not found!`);
+  }
+
   // Validate desktop entry if validator is available
   const desktopValidator = findExecutable('desktop-file-validate');
   if (desktopValidator) {
     run(desktopValidator, [path.join(appDir, 'oxide-browser.desktop')]);
   }
 
-  console.log('==> Step 3: Compressing AppDir into SquashFS (XZ maximum compression)...');
+  // Detect supported compressors: static FUSE3 type2-runtime supports ONLY zstd and zlib (gzip), NOT xz!
+  let helpOutput = '';
+  try {
+    helpOutput = execFileSync(mksquashfs, ['-help'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (err) {
+    helpOutput = `${err.stdout || ''}\n${err.stderr || ''}`;
+  }
+  const hasZstd = /\bzstd\b/i.test(helpOutput);
+  const compArgs = hasZstd
+    ? ['-comp', 'zstd', '-Xcompression-level', '19', '-b', '1048576']
+    : ['-comp', 'gzip', '-b', '1048576'];
+
+  console.log(`==> Step 3: Compressing AppDir into SquashFS (${hasZstd ? 'zstd level 19' : 'gzip/zlib'} — compatible with static FUSE3 type2-runtime)...`);
   const squashfsPath = path.join(DIST_DIR, 'oxide.squashfs');
   fs.rmSync(squashfsPath, { force: true });
   run(mksquashfs, [
@@ -214,9 +232,7 @@ function main() {
     squashfsPath,
     '-root-owned',
     '-noappend',
-    '-comp', 'xz',
-    '-b', '1048576',
-    '-Xdict-size', '100%',
+    ...compArgs,
   ]);
 
   console.log(`==> Step 4: Assembling static-FUSE3 Type-2 AppImage -> ${OUTPUT_FILENAME}...`);
@@ -239,6 +255,24 @@ function main() {
   }
   fs.chmodSync(OUTPUT_PATH, 0o755);
   fs.rmSync(squashfsPath, { force: true });
+
+  // Step 5: Self-test extraction using the embedded type2-runtime itself (proves compression + SquashFS integrity)
+  if (!isArm64 && process.arch === 'x64') {
+    console.log('==> Step 5: Verifying AppImage SquashFS extraction with embedded type2-runtime...');
+    const verifyDir = path.join(DIST_DIR, '.verify-extract');
+    fs.rmSync(verifyDir, { recursive: true, force: true });
+    fs.mkdirSync(verifyDir, { recursive: true });
+    try {
+      run(OUTPUT_PATH, ['--appimage-extract', 'AppRun'], { cwd: verifyDir });
+      run(OUTPUT_PATH, ['--appimage-extract', 'oxide-browser.desktop'], { cwd: verifyDir });
+      if (!fs.existsSync(path.join(verifyDir, 'squashfs-root', 'AppRun'))) {
+        throw new Error('AppImage extraction self-test failed: AppRun missing!');
+      }
+      console.log('==> Verified: type2-runtime extracted SquashFS cleanly!');
+    } finally {
+      fs.rmSync(verifyDir, { recursive: true, force: true });
+    }
+  }
 
   const sizeMb = (fs.statSync(OUTPUT_PATH).size / (1024 * 1024)).toFixed(2);
   console.log(`==> SUCCESS: Built universal zero-dependency AppImage: ${OUTPUT_PATH} (${sizeMb} MiB)`);
